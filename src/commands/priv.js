@@ -41,7 +41,19 @@ module.exports = {
         try {
             const Developer = process.env.DEVELOPER_ID;
             if (interaction.user.id !== Developer) {
-                await logToChannel(client, `Intento de acceso no autorizado por ${interaction.user.tag} (${interaction.user.id})`);
+                
+                const logEmbed = new EmbedBuilder()
+                    .setColor('#FF0000')
+                    .setTitle('🚨 Intento de acceso no autorizado')
+                    .setDescription(`**Usuario:** ${interaction.user.tag} (${interaction.user.id})\n**Fecha:** <t:${Math.floor(Date.now() / 1000)}:F>`)
+                    .setThumbnail(interaction.user.displayAvatarURL())
+                    .setTimestamp()
+                    .setFooter({ 
+                        text: 'Registro de seguridad', 
+                        iconURL: client.user.displayAvatarURL() 
+                    });
+
+                await logToChannel(client, { embeds: [logEmbed] });
 
                 const unauthorizedEmbed = new EmbedBuilder()
                     .setColor('#FF4444') 
@@ -64,6 +76,7 @@ module.exports = {
                     embeds: [unauthorizedEmbed],
                     ephemeral: true,
                 });
+
             }
 
             const uptimeString = formatUptime(client.uptime);

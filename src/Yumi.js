@@ -86,14 +86,14 @@ logEvents(client);
 
 client.commands = new Collection();
 const commandsPath = path.join(__dirname, 'commands');
-//Manejo de error al leer commandPath
+
 let commandFiles = [];
 try {
    commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
 } catch (readDirError) {
     logger.error("Error al leer el directorio de comandos:", readDirError);
-    // Considera si quieres o no salir del proceso aquí.  Si no puedes leer *ningún* comando, el bot es inútil.
-    process.exit(1);  // Fuerza la salida.
+    
+    process.exit(1);  
 }
 
 const commands = [];
@@ -112,7 +112,7 @@ for (const file of commandFiles) {
         }
     } catch (requireError) {
         logger.error(`❌ Error al cargar el comando en ${filePath}:`, requireError);
-        // Considera si quieres o no salir aquí. Si un archivo falla, ¿quieres que el resto intente cargar?
+        
     }
 }
 
