@@ -82,7 +82,7 @@ logEvents(client);
 
 client.commands = new Collection();
 
-// Función para cargar los comandos
+
 function loadCommands() {
     const commandsPath = path.join(__dirname, 'commands');
     let commandFiles = [];
