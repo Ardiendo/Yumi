@@ -4,8 +4,10 @@ const path = require('path');
 const { red, green, yellow, cyan, magenta, blue, white, grey, inverse, rainbow, zebra, america, trap } = require('colors');
 const { createLogger, format, transports } = require('winston');
 const mongoose = require('mongoose');
+const { version } = require('os');
 require('dotenv').config();
 const V = '1.4.0';
+
 
 const logger = createLogger({
     level: 'info',
@@ -14,13 +16,13 @@ const logger = createLogger({
         format.printf(({ timestamp, level, message }) => {
             switch (level) {
                 case 'info':
-                    return green(`${timestamp} [${level.toUpperCase()}]: ${message}`);
+                    return green(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
                 case 'warn':
-                    return yellow(`${timestamp} [${level.toUpperCase()}]: ${message}`);
+                    return yellow(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
                 case 'error':
-                    return red(`${timestamp} [${level.toUpperCase()}]: ${message}`);
+                    return red(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
                 default:
-                    return rainbow(`${timestamp} [${level.toUpperCase()}]: ${message}`);
+                    return rainbow(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
             }
         })
     ),
@@ -41,6 +43,7 @@ async function connectToMongoDB(retries = 5) {
         logger.info('✅ Conectado a la base de datos MongoDB Atlas.');
     } catch (err) {
         logger.error('❌ Error al conectar con MongoDB:', err.message);
+
         if (retries > 0) {
             logger.warn(`🔁 Reintentando conexión a MongoDB... Intentos restantes: ${retries}`);
             setTimeout(() => connectToMongoDB(retries - 1), 5000);
@@ -51,6 +54,7 @@ async function connectToMongoDB(retries = 5) {
     }
 }
 connectToMongoDB();
+
 
 const client = new Client({
     intents: [
@@ -81,83 +85,39 @@ const logEvents = require('./events/logEvents');
 logEvents(client);
 
 client.commands = new Collection();
-
-
-function loadCommands() {
-    const commandsPath = path.join(__dirname, 'commands');
-    let commandFiles = [];
-    try {
-        commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
-    } catch (readDirError) {
-        logger.error("Error al leer el directorio de comandos:", readDirError);
-        process.exit(1);  
-    }
-
-    const commands = [];
-    for (const file of commandFiles) {
-        const filePath = path.join(commandsPath, file);
-        try {
-            const command = require(filePath);
-            if (command.data && typeof command.data.toJSON === 'function') {
-                commands.push(command.data.toJSON());
-                client.commands.set(command.data.name, command);
-                logger.info(`✅ Comando cargado: ${command.data.name}`);
-            } else {
-                logger.warn(`El archivo ${file} no exporta un objeto de comando válido.`);
-            }
-        } catch (requireError) {
-            logger.error(`❌ Error al cargar el comando en ${filePath}:`, requireError);
-        }
-    }
-    return commands;
+const commandsPath = path.join(__dirname, 'commands');
+//Manejo de error al leer commandPath
+let commandFiles = [];
+try {
+   commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
+} catch (readDirError) {
+    logger.error("Error al leer el directorio de comandos:", readDirError);
+    // Considera si quieres o no salir del proceso aquí.  Si no puedes leer *ningún* comando, el bot es inútil.
+    process.exit(1);  // Fuerza la salida.
 }
 
-const commands = loadCommands();
+const commands = [];
 
-async function registerCommands(commands) {
-    const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+for (const file of commandFiles) {
+    const filePath = path.join(commandsPath, file);
     try {
-        logger.info('🚀 Iniciando el proceso de actualización de comandos de la aplicación (/)');
+        const command = require(filePath);
 
-        const currentCommands = await rest.get(Routes.applicationCommands(process.env.CLIENT_ID));
-        logger.info(`ℹ️ Comandos actuales en Discord: ${currentCommands.map(c => c.name).join(', ') || 'Ninguno'}`);
-
-        const commandsToRegister = commands.filter(localCommand =>
-            !currentCommands.some(discordCommand => discordCommand.name === localCommand.name)
-        );
-
-        const commandsToDelete = currentCommands.filter(discordCommand =>
-            !commands.some(localCommand => localCommand.name === discordCommand.name)
-        );
-
-        for (const command of commandsToDelete) {
-            await rest.delete(Routes.applicationCommand(process.env.CLIENT_ID, command.id));
-            logger.info(`🗑️ Comando '${command.name}' eliminado.`);
-        }
-
-        if (commandsToRegister.length > 0) {
-            await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: commandsToRegister });
-            logger.info(`✅ ${commandsToRegister.length} nuevos comandos de la aplicación (/) actualizados globalmente con éxito.`);
+        if (command.data && typeof command.data.toJSON === 'function') {
+            commands.push(command.data.toJSON());
+            client.commands.set(command.data.name, command);
+            logger.info(green(`✅ Comando cargado: ${command.data.name}`));
         } else {
-            logger.info('ℹ️ No hay nuevos comandos para registrar.');
+            logger.warn(`El archivo ${file} no exporta un objeto de comando válido.`);
         }
-
-        if (commandsToDelete.length === 0 && commandsToRegister.length === 0) {
-            logger.info('✅ Los comandos de la aplicación (/) ya están actualizados.');
-        }
-    } catch (error) {
-        logger.error('❌ Error al actualizar los comandos de la aplicación (/):', error);
-        if (error instanceof DiscordAPIError) {
-            logger.error(`❌ Detalles del error de la API de Discord: Código ${error.code}, Método: ${error.method}, Ruta: ${error.path}, Mensaje: ${error.message}`);
-        }
-
-        try {
-            await sendLogEmbed(client, '❌ Error al Registrar/Eliminar Comandos', `Error: ${error.message}\n${error.stack || 'No stack trace available'}`, Colors.Red);
-        } catch (logError) {
-            logger.error("❌ Error al enviar el log de error sobre el registro/eliminación de comandos:", logError);
-        }
+    } catch (requireError) {
+        logger.error(`❌ Error al cargar el comando en ${filePath}:`, requireError);
+        // Considera si quieres o no salir aquí. Si un archivo falla, ¿quieres que el resto intente cargar?
     }
 }
+
+const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+
 
 const logChannelId = '1290516437533986891';
 const fallbackChannelId = '1294478483648544849';
@@ -251,6 +211,9 @@ client.once('ready', async () => {
 
         logger.info(readyMessage);
 
+
+        const { EmbedBuilder, Colors } = require('discord.js');
+
         const embed = new EmbedBuilder()
             .setTitle('🚀 Yumi | ¡En Línea!')
             .setDescription('Yumi se ha iniciado correctamente y está lista para la acción. ✅')
@@ -298,13 +261,18 @@ client.once('ready', async () => {
             console.error(`No se encontró el canal de logs con ID: ${logChannelId}`);
         }
 
+
+
         updateActivity();
         setInterval(updateActivity, 15000);
 
         await sendStartupLogs(client);
 
     } catch (error) {
+
         logger.error(`❌ Error en el evento "ready": ${error.message}`);
+
+
         if (error.stack) {
             console.error(red(`❌ Error en el evento "ready":\n${error.stack}`));
         } else {
@@ -325,6 +293,7 @@ client.once('ready', async () => {
             await errorChannel.send({ embeds: [errorEmbed] });
         }
 
+
         const developerId = process.env.DEVELOPER_ID;
         if (developerId && client.users.cache.has(developerId)) {
             const devUser = await client.users.fetch(developerId);
@@ -332,6 +301,75 @@ client.once('ready', async () => {
         }
     }
 });
+
+
+async function registerCommands(commands) {
+    try {
+        const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+
+        logger.info('🚀 Iniciando el proceso de actualización de comandos de la aplicación (/)');
+
+        const currentCommands = await rest.get(Routes.applicationCommands(process.env.CLIENT_ID));
+        logger.info(`ℹ️ Comandos actuales en Discord: ${currentCommands.map(c => c.name).join(', ') || 'Ninguno'}`);
+
+        const commandsToRegister = commands.filter(localCommand =>
+            !currentCommands.some(discordCommand => discordCommand.name === localCommand.name)
+        );
+
+        const commandsToDelete = currentCommands.filter(discordCommand =>
+            !commands.some(localCommand => localCommand.name === discordCommand.name)
+        );
+
+        for (const command of commandsToDelete) {
+            await rest.delete(Routes.applicationCommand(process.env.CLIENT_ID, command.id));
+            logger.info(yellow(`🗑️ Comando '${command.name}' eliminado.`));
+
+            await sendLogEmbed(
+                client,
+                'Comando Eliminado',
+                `El comando '${command.name}' ha sido eliminado.`,
+                Colors.Red
+            );
+        }
+
+        if (commandsToRegister.length > 0) {
+            logger.info('📝 Registrando nuevos comandos de la aplicación (/) globalmente...');
+            await rest.put(
+                Routes.applicationCommands(process.env.CLIENT_ID),
+                { body: commandsToRegister }
+            );
+            logger.info(green(`✅ ${commandsToRegister.length} nuevos comandos de la aplicación (/) actualizados globalmente con éxito.`));
+
+
+            const newCommands = commandsToRegister.map(cmd => cmd.name).join(', ');
+            await sendLogEmbed(
+                client,
+                'Comandos Nuevos Registrados',
+                `Se han registrado los siguientes comandos nuevos: ${newCommands}`,
+                Colors.Green
+            );
+        } else {
+            logger.info('ℹ️ No hay nuevos comandos para registrar.');
+        }
+
+        if (commandsToDelete.length === 0 && commandsToRegister.length === 0) {
+            logger.info(green('✅ Los comandos de la aplicación (/) ya están actualizados.'));
+        }
+    } catch (error) {
+        logger.error('❌ Error al actualizar los comandos de la aplicación (/):', error);
+        if (error instanceof DiscordAPIError) {
+            logger.error(`❌ Detalles del error de la API de Discord: Código ${error.code}, Método: ${error.method}, Ruta: ${error.path}, Mensaje: ${error.message}`);
+        }
+
+        
+        try {
+          await sendLogEmbed(client, '❌ Error al Registrar/Eliminar Comandos', `Error: <span class="math-inline">\{error\.message\}\\n</span>{error.stack || 'No stack trace available'}`, Colors.Red);
+        } catch (logError) {
+          logger.error("❌ Error al enviar el log de error sobre el registro/eliminación de comandos:", logError);
+        }
+    }
+}
+
 
 const activities = [
   {
