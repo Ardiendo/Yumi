@@ -2,7 +2,7 @@
 
 # 🌸 Yumi Bot - Tu Asistente Multifuncional de Discord
 
-[![Discord.js Version](https://img.shields.io/badge/discord.js-v14-blue.svg?logo=discord&logoColor=white)](https://discord.js.org/#/)
+[![Discord.js Version](https://img.shields.io/badge/discord.js-v23-blue.svg?logo=discord&logoColor=white)](https://discord.js.org/#/)
 [![Node.js Version](https://img.shields.io/badge/node.js-v18+-green.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-MIT-brightgreen.svg)](LICENSE)
 [![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/Ardiendo/Yumi1.4x/graphs/commit-activity) [![GitHub Issues](https://img.shields.io/github/issues/Ardiendo/Yumi1.4x.svg)](https://github.com/Ardiendo/Yumi1.4x/issues) [![GitHub Pull Requests](https://img.shields.io/github/issues-pr/Ardiendo/Yumi1.4x.svg)](https://github.com/Ardiendo/Yumi1.4x/pulls)
