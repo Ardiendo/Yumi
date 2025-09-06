@@ -51,14 +51,14 @@ module.exports = {
         return await interaction.reply({ content: "❌ No se encontraron comandos disponibles en el bot.", ephemeral: true });
       }
 
-      const mainEmbed = new EmbedBuilder()
+              const mainEmbed = new EmbedBuilder()
         .setColor('#3498db')
         .setTitle('📜 | Lista de Comandos')
         .setDescription('¡Bienvenido a la lista de comandos! Usa el menú de selección para ver las categorías disponibles. \n\n**📂 Categorías Disponibles:**')
         .addFields(Object.keys(commands).map(category => ({ name: `📌 ${category}`, value: 'ㅤ' })))
         .setThumbnail(interaction.client.user.displayAvatarURL())
         .setImage('https://images-ext-1.discordapp.net/external/LejWfuz62SN9eLrBwe7v4C85L3oXytJtv_HDoJJudns/%3Fsize%3D128/https/cdn.discordapp.com/avatars/1249418453131984939/a_62ed11c9a24f4a45c41397b042529c71.gif')
-        .setFooter({ text: '🆘 Yumi V1.4.0 | Desarrollado por .aari._', iconURL: interaction.client.user.displayAvatarURL() });
+        .setFooter({ text: '🆘 Yumi V1.5.0 | Desarrollado por .aari._', iconURL: interaction.client.user.displayAvatarURL() });
 
       const selectMenu = new StringSelectMenuBuilder()
         .setCustomId('select-category')
@@ -100,7 +100,7 @@ module.exports = {
                 .addFields(currentCommands)
                 .setThumbnail(interaction.client.user.displayAvatarURL())
                 .setTimestamp()
-                .setFooter({ text: `📖 Página ${page + 1} de ${totalPages} | Yumi V1.4.0`, iconURL: interaction.client.user.displayAvatarURL() });
+                .setFooter({ text: `📖 Página ${page + 1} de ${totalPages} | Yumi V1.5.0`, iconURL: interaction.client.user.displayAvatarURL() });
             };
 
             const updateButtons = () => new ActionRowBuilder().addComponents(

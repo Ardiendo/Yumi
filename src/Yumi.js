@@ -6,7 +6,7 @@ const { createLogger, format, transports } = require('winston');
 const mongoose = require('mongoose');
 const { version } = require('os');
 require('dotenv').config();
-const V = '1.4.0';
+const V = '1.5.0';
 const nivel = 'Yumi | ';
 const { timestamp} = false
 
@@ -261,23 +261,20 @@ client.once('ready', async () => {
                     value: commands.length > 0 ? commands.map(c => `\`/${c.name}\``).join(', ') : 'Ninguno disponible.',
                     inline: true
                 },
-                { name: 'ℹ️ Información de la Versión:', value: `Codigo: ${V}`, inline: false },
+                { name: 'ℹ️ Información de la Versión:', value: `Código: ${V}`, inline: false },
                 {
-                    name: '🛠️ Cambios Recientes en Comandos (.js):',
+                    name: '🆕 Nuevas Características v1.5.0:',
                     value: `
 \`\`\`diff
-+ /usinf:
-  - Se convirtió en un menú elaborado con secciones (General, Servidor, Roles, Presencia, Cuenta).
-  - Se agregaron botones para navegar entre secciones.
-  - Cada sección tiene un embed detallado con información específica.
-  - Se añadió un botón "Volver al Menú".
-
-+ /afk:
-  - Se mejoró para almacenar toda la información en la base de datos.
-  - Se implementó un menú interactivo para gestionar el estado AFK.
-  - Secciones para establecer AFK (con/sin razón), ver el estado y volver.
-  - Se añadieron botones para navegar por el menú.
-  - Se corrigió un error en la lógica del botón "Volver".
++ 🌤️ /clima - Información meteorológica en tiempo real
++ 📊 /encuesta - Sistema de encuestas interactivas
++ 🌐 /traducir - Traducción de texto a múltiples idiomas
++ 💰 /economia - Sistema de economía virtual completo
++ 😂 /meme - Generador de memes aleatorios
++ 🎵 /musica - Sistema de música para servidores
++ 📊 /nivel - Sistema de niveles y experiencia
++ 🎮 Mejoras en /minijuegos - Más juegos y mejor UI
++ 🛠️ Optimizaciones de rendimiento y estabilidad
 \`\`\`
 `,
                     inline: false
@@ -407,9 +404,9 @@ async function registerCommands(commands) {
 
 const activities = [
   {
-    name: '👾 • V.1.4.0',
+    name: '👾 • V.1.5.0',
     type: ActivityType.Playing,
-    description: 'Disfrutando de la última versión de Yumi.',
+    description: 'Disfrutando de la última versión de Yumi con nuevas características.',
     display: function() {
       const separator = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
       return `

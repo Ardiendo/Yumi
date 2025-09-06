@@ -1,13 +1,25 @@
-# Yumi1.4x
+# Yumi1.5x
 
 # 🌸 Yumi Bot - Tu Asistente Multifuncional de Discord
 
 [![Discord.js Version](https://img.shields.io/badge/discord.js-v14-blue.svg?logo=discord&logoColor=white)](https://discord.js.org/#/)
 [![Node.js Version](https://img.shields.io/badge/node.js-v18+-green.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-MIT-brightgreen.svg)](LICENSE)
-[![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/Ardiendo/Yumi1.4x/graphs/commit-activity) [![GitHub Issues](https://img.shields.io/github/issues/Ardiendo/Yumi1.4x.svg)](https://github.com/Ardiendo/Yumi1.4x/issues) [![GitHub Pull Requests](https://img.shields.io/github/issues-pr/Ardiendo/Yumi1.4x.svg)](https://github.com/Ardiendo/Yumi1.4x/pulls)
+[![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/Ardiendo/Yumi1.5x/graphs/commit-activity) [![GitHub Issues](https://img.shields.io/github/issues/Ardiendo/Yumi1.5x.svg)](https://github.com/Ardiendo/Yumi1.5x/issues) [![GitHub Pull Requests](https://img.shields.io/github/issues-pr/Ardiendo/Yumi1.5x.svg)](https://github.com/Ardiendo/Yumi1.5x/pulls)
 
 ¡Yumi es un bot de Discord versátil y en constante evolución, diseñado para mejorar tu experiencia en el servidor! Con una amplia gama de comandos, desde moderación hasta información útil, Yumi está aquí para ayudarte a administrar tu comunidad y mantener a tus miembros entretenidos. Yumi está construida con Node.js y Discord.js v14, y utiliza MongoDB para el almacenamiento de datos (opcional).
+
+## 🆕 Nuevas Características v1.5.0
+
+* **🌤️ Sistema de Clima:** Comando `/clima` para obtener información meteorológica en tiempo real
+* **📊 Encuestas Interactivas:** Sistema completo de encuestas con `/encuesta` (rápidas y personalizadas)
+* **🌐 Traducción:** Comando `/traducir` para traducir texto a más de 40 idiomas
+* **💰 Economía Virtual:** Sistema completo de economía con `/economia` (monedas, banco, trabajo, tienda)
+* **😂 Generador de Memes:** Comando `/meme` con categorías y memes aleatorios
+* **🎵 Sistema de Música:** Comando `/musica` para reproducir música en canales de voz
+* **📊 Sistema de Niveles:** Comando `/nivel` con XP, rangos y logros automáticos
+* **🎮 Minijuegos Mejorados:** Más juegos y mejor interfaz en `/minijuegos`
+* **🛠️ Optimizaciones:** Mejor rendimiento, manejo de errores y estabilidad
 
 ## ✨ Características Principales
 
@@ -25,23 +37,39 @@
 
 Usa `/help` en Discord para una lista completa y actualizada. Aquí hay un resumen:
 
-### Moderación
+### 🛡️ Moderación
 
 * `/ban`, `/kick`, `/mute`, `/unmute`, `/clear`
 * `/warn`, `/warnings`, `/unwarn`
 * `/configembed` (para embeds personalizados)
 * `/reglas`, `/reglasen` (muestra reglas desde un embed configurable)
 
-### Información
+### ℹ️ Información
 
 * `/serverinfo`, `/userinfo`, `/roleinfo`, `/infyumi`, `/avatar`
 * `/help`, `/svrolelist`
 
-### Utilidad
+### 🆕 Nuevas Características v1.5.0
+
+* `/clima` - Información meteorológica en tiempo real
+* `/encuesta` - Sistema de encuestas interactivas
+* `/traducir` - Traducción a múltiples idiomas
+* `/economia` - Sistema de economía virtual completo
+* `/meme` - Generador de memes aleatorios
+* `/musica` - Sistema de música para servidores
+* `/nivel` - Sistema de niveles y experiencia
+
+### 🎮 Entretenimiento
+
+* `/minijuegos` - Juegos interactivos (Blackjack, PPT, Ahorcado, Trivia, etc.)
+* `/afk` - Sistema de estado AFK mejorado
+
+### 🔧 Utilidad
 
 * `/ping`, `/invite`
+* `/sugerencias` - Sistema de sugerencias del servidor
 
-### Configuración (Solo Desarrollador)
+### ⚙️ Configuración (Solo Desarrollador)
 
 * `/priv` (panel de control privado)
 
