@@ -3,7 +3,7 @@ require('dotenv').config();
 module.exports = {
     bot: {
         name: "Yumi",
-        version: process.env.VERSION || "1.4.0", // Usar la variable de entorno VERSION
+        version: process.env.VERSION || "1.4.1", // Usar la variable de entorno VERSION
         description: "Yumi es un bot avanzado de moderación, diversión y utilidad para servidores de Discord.",
         developerId: process.env.DEVELOPER_ID || "819080793447333918", // Usar la variable de entorno DEVELOPER_ID
         developerName: "_.aari._",

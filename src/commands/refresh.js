@@ -1,274 +1,292 @@
-const { SlashCommandBuilder, EmbedBuilder, InteractionType, ActionRowBuilder, ButtonBuilder, ButtonStyle, userMention } = require('discord.js');
+const {
+  SlashCommandBuilder,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+
+} = require('discord.js');
+const { REST } = require('@discordjs/rest');
+const { Routes } = require('discord-api-types/v10');
 const chokidar = require('chokidar');
-const { red, green, blue, magenta, yellow } = require('colors');
 const fs = require('fs');
 const path = require('path');
-const { REST } = require('@discordjs/rest'); 
-const { Routes } = require('discord-api-types/v10'); 
 require('dotenv').config();
 
-const logger = require('../utils/logger');
+const MSG_ERROR = '❌ Joronos —';
+const MSG_WARN = '⚠️ Copimeow —';
+const MSG_OK = '✅ Ariyumi —';
 
+const ariyumiDevId = process.env.DEVELOPER_ID || process.env.Dev_Ardi;
+const yumiCommandsPath = path.join(__dirname, '..', 'commands');
+const copimeowMaxChanges = 30;
+const copimeowMaxLogs = 15;
+const ariyumiDescLimit = 4096;
+const yumiFieldLimit = 1024;
 
-const developerID = process.env.Dev_Ardi;
-const commandsPath = path.join(__dirname, '..', 'commands');
+let yumiRecentChanges = [];
+let yumiRestartLogs = [];
 
-
-let recentChanges = [];
-let restartLogs = [];
-
-
-const watcher = chokidar.watch(path.join(commandsPath, '*.js'), {
-  ignored: /(^|[\/\\])\../,
-  persistent: true,
-});
-
-watcher
-  .on('add', filePath => handleFileChange(filePath, 'Añadido', green))
-  .on('change', filePath => handleFileChange(filePath, 'Modificado', blue))
-  .on('unlink', filePath => handleFileChange(filePath, 'Eliminado', red));
-
-
-function handleFileChange(filePath, changeType, logColor) {
-  const relativePath = path.relative(process.cwd(), filePath);
-  logger.info(logColor(`${changeType}: ${relativePath}`));
-  recentChanges.push({ type: changeType, path: relativePath });
+function yumiLog(level, ...args) {
+  const msg = args.join(' ');
+  const pref = level === 'error' ? MSG_ERROR : level === 'warn' ? MSG_WARN : MSG_OK;
+  try {
+    const logger = require('../utils/logger');
+    if (level === 'info') logger.info(`${pref} ${msg}`);
+    else if (level === 'warn') logger.warn(`${pref} ${msg}`);
+    else if (level === 'error') logger.error(`${pref} ${msg}`);
+  } catch {
+    console[level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'log'](`[Refresh] ${pref}`, msg);
+  }
 }
 
+const copimeowWatcher = chokidar.watch(path.join(yumiCommandsPath, '*.js'), {
+  ignored: /(^|[\/\\])\../,
+  persistent: true
+});
+copimeowWatcher
+  .on('add', ariyumiPath => pushChange(ariyumiPath, 'Añadido'))
+  .on('change', ariyumiPath => pushChange(ariyumiPath, 'Modificado'))
+  .on('unlink', ariyumiPath => pushChange(ariyumiPath, 'Eliminado'));
 
-async function registerCommandsWithDiscordAPI(client) {
-  logger.info(magenta('🔄 Intentando registrar/actualizar comandos con la API de Discord...'));
+function pushChange(filePath, type) {
+  const ariyumiRelative = path.relative(process.cwd(), filePath);
+  yumiLog('info', `${type}: ${ariyumiRelative}`);
+  yumiRecentChanges.push({ type, path: ariyumiRelative, at: new Date() });
+  if (yumiRecentChanges.length > copimeowMaxChanges) yumiRecentChanges = yumiRecentChanges.slice(-copimeowMaxChanges);
+}
 
-  const commandsToRegister = [];
-  const erroredFilesLoad = [];
+function truncate(str, max = ariyumiDescLimit) {
+  if (!str || str.length <= max) return str;
+  return str.slice(0, max - 3) + '...';
+}
 
-  try {
-    const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
-
-    for (const file of commandFiles) {
-      const filePath = path.join(commandsPath, file);
-      try {
-        delete require.cache[require.resolve(filePath)];
-        const command = require(filePath);
-
-        if (command.data && typeof command.data.toJSON === 'function') {
-          commandsToRegister.push(command.data.toJSON());
-          client.commands.set(command.data.name, command);
-        } else {
-          logger.warn(yellow(`⚠️ El archivo '${file}' no tiene 'data' válida con 'toJSON' al preparar para API.`));
-          erroredFilesLoad.push(file);
-        }
-      } catch (loadError) {
-        logger.error(red(`❌ Error cargando el archivo '${file}' para registro API:`), loadError);
-        erroredFilesLoad.push(file);
+async function loadAndCollectCommands(client) {
+  const yumiCommandFiles = fs.readdirSync(yumiCommandsPath).filter(copimeow => copimeow.endsWith('.js'));
+  const ariyumiToRegister = [];
+  const yumiErroredFiles = [];
+  for (const copimeowFile of yumiCommandFiles) {
+    const ariyumiFilePath = path.join(yumiCommandsPath, copimeowFile);
+    try {
+      delete require.cache[require.resolve(ariyumiFilePath)];
+      const yumiCmd = require(ariyumiFilePath);
+      if (yumiCmd.data && typeof yumiCmd.data.toJSON === 'function') {
+        ariyumiToRegister.push(yumiCmd.data.toJSON());
+        client.commands.set(yumiCmd.data.name, yumiCmd);
+      } else {
+        yumiErroredFiles.push({ file: copimeowFile, reason: 'Sin data.toJSON válido' });
       }
+    } catch (ariyumiErr) {
+      yumiErroredFiles.push({ file: copimeowFile, reason: ariyumiErr.message || 'Error al cargar' });
+      yumiLog('error', `Error cargando ${copimeowFile}: ${ariyumiErr.message}`);
     }
-  } catch (readDirError) {
-    logger.error(red('❌ Error leyendo el directorio de comandos para registro API:'), readDirError);
-    throw new Error("No se pudo leer el directorio de comandos para el registro.");
+  }
+  return { toRegister: ariyumiToRegister, erroredFiles: yumiErroredFiles, commandNames: ariyumiToRegister.map(c => c.name) };
+}
+
+async function registerCommands(client, guildId = null) {
+  const { toRegister, erroredFiles, commandNames } = await loadAndCollectCommands(client);
+  if (toRegister.length === 0) {
+    throw new Error(erroredFiles.length
+      ? 'No hay comandos válidos para registrar. Revisa los archivos con error.'
+      : 'No se encontraron comandos en la carpeta.');
   }
 
-  if (commandsToRegister.length === 0 && erroredFilesLoad.length > 0) {
-    throw new Error("No se encontraron comandos válidos para registrar y hubo errores al leer archivos.");
-  }
+  const token = process.env.DISCORD_TOKEN;
+  if (!token) throw new Error('DISCORD_TOKEN no está definido.');
 
-  if (commandsToRegister.length === 0) {
-    logger.warn(yellow("No se encontraron comandos válidos para registrar con la API."));
-    return { registeredCount: 0, erroredFilesLoad };
-  }
+  const rest = new REST({ version: '10' }).setToken(token);
+  const clientId = client.user.id;
 
-  const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-  try {
-    logger.info(`[API] Registrando ${commandsToRegister.length} comandos globales...`);
+  if (guildId) {
     const data = await rest.put(
-      Routes.applicationCommands(client.user.id),
-      { body: commandsToRegister },
+      Routes.applicationGuildCommands(clientId, guildId),
+      { body: toRegister }
     );
-    logger.info(green(`[API] ✅ ${data.length} comandos globales registrados/actualizados exitosamente en Discord.`));
-    return { registeredCount: data.length, erroredFilesLoad };
-  } catch (apiError) {
-    logger.error(red('❌ Error al actualizar comandos con la API de Discord:'), apiError);
-    throw apiError;
+    yumiLog('info', `[API] ${data.length} comandos registrados en el servidor ${guildId}.`);
+    return { registeredCount: data.length, commandNames, erroredFiles, scope: 'guild', guildId };
+  } else {
+    const data = await rest.put(
+      Routes.applicationCommands(clientId),
+      { body: toRegister }
+    );
+    yumiLog('info', `[API] ${data.length} comandos globales registrados.`);
+    return { registeredCount: data.length, commandNames, erroredFiles, scope: 'global' };
   }
 }
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('refresh')
-    .setDescription('🔄 Refresca comandos y los actualiza en la API de Discord (USO LIMITADO).'),
+    .setDescription('Recarga comandos y los actualiza en la API de Discord (solo desarrollador).')
+    .addBooleanOption(opt =>
+      opt
+        .setName('solo_este_servidor')
+        .setDescription('Registrar solo en este servidor (propagación inmediata)')
+        .setRequired(false)
+    ),
 
   async execute(interaction, client) {
-    
-    if (interaction.user.id !== developerID) {
-      return sendAccessDeniedMessage(interaction, client);
+    if (!ariyumiDevId) {
+      return interaction.reply({
+        content: `${MSG_ERROR} No está configurado DEVELOPER_ID en .env. Solo el desarrollador puede usar este comando.`,
+        ephemeral: true
+      });
+    }
+    if (interaction.user.id !== ariyumiDevId) {
+      return interaction.reply({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(0xED4245)
+            .setTitle('Acceso denegado')
+            .setDescription(`Solo el desarrollador puede usar este comando.`)
+            .setFooter({ text: 'Refresh | Yumi', iconURL: client.user.displayAvatarURL() })
+            .setTimestamp()
+        ],
+        ephemeral: true
+      });
     }
 
-    
-    const embed = new EmbedBuilder()
-      .setColor(0x00FF00)
-      .setTitle('🔄 Refrescando y Registrando Comandos...')
-      .setDescription('Por favor, espera mientras se recargan y actualizan los comandos en Discord. 😊\n**Nota:** Este proceso puede estar limitado por Discord.')
-      .setTimestamp()
-      .setFooter({ text: 'Refresh System | V1.4.0 🔰', iconURL: client.user.displayAvatarURL({ format: 'png' }) });
+    const soloGuild = interaction.options.getBoolean('solo_este_servidor') ?? false;
+    const guildId = soloGuild && interaction.guildId ? interaction.guildId : null;
 
-    await interaction.reply({ embeds: [embed] });
-    const message = await interaction.fetchReply();
+    await interaction.deferReply();
 
-    
-    setTimeout(async () => {
-      try {
-        const result = await registerCommandsWithDiscordAPI(client);
+    const loadingEmbed = new EmbedBuilder()
+      .setColor(0x5865F2)
+      .setTitle('Refrescando comandos…')
+      .setDescription(
+        guildId
+          ? 'Recargando desde disco y registrando en **este servidor**. La propagación es inmediata.'
+          : 'Recargando desde disco y registrando comandos **globales**. La propagación puede tardar hasta 1 hora.'
+      )
+      .setFooter({ text: 'Refresh | Yumi', iconURL: client.user.displayAvatarURL() })
+      .setTimestamp();
 
-        
-        const successEmbed = createSuccessEmbed(result);
-        const row = createActionRow();
+    await interaction.editReply({ embeds: [loadingEmbed] }).catch(() => { });
 
-        
-        await message.edit({ embeds: [successEmbed], components: [row] });
+    try {
+      const result = await registerCommands(client, guildId);
 
-        
-        logRefreshAttempt(interaction, result);
+      const successEmbed = new EmbedBuilder()
+        .setColor(0x57F287)
+        .setTitle('Comandos actualizados')
+        .setDescription(
+          `Se registraron **${result.registeredCount}** comandos en Discord${result.scope === 'guild' ? ' (este servidor)' : ' (global)'}.`
+        )
+        .setTimestamp()
+        .setFooter({ text: 'Refresh | Yumi', iconURL: client.user.displayAvatarURL() });
 
-       
-        await handleButtonInteractions(interaction, message);
-      } catch (error) {
-        await handleError(interaction, message, error);
+      if (result.commandNames.length > 0) {
+        const list = result.commandNames.join(', ');
+        successEmbed.addFields({
+          name: 'Comandos registrados',
+          value: truncate(list, yumiFieldLimit),
+          inline: false
+        });
       }
-    }, 1500);
-  },
-};
+      if (result.erroredFiles.length > 0) {
+        successEmbed.addFields({
+          name: 'Archivos con error',
+          value: truncate(
+            result.erroredFiles.map(e => `\`${e.file}\`: ${e.reason}`).join('\n'),
+            yumiFieldLimit
+          ),
+          inline: false
+        });
+        successEmbed.setColor(0xFEE75C);
+      }
+      successEmbed.addFields({
+        name: 'Nota',
+        value: result.scope === 'global'
+          ? 'La propagación global puede tardar hasta 1 hora. Evita usar refresh global muy seguido (rate limits).'
+          : 'Los comandos ya están disponibles en este servidor.',
+        inline: false
+      });
 
+      yumiRestartLogs.push({
+        at: new Date(),
+        user: interaction.user.tag,
+        scope: result.scope,
+        count: result.registeredCount,
+        errors: result.erroredFiles.length
+      });
+      if (yumiRestartLogs.length > copimeowMaxLogs) yumiRestartLogs = yumiRestartLogs.slice(-copimeowMaxLogs);
 
-async function sendAccessDeniedMessage(interaction, client) {
-  const errorEmbed = new EmbedBuilder()
-    .setColor(0xFF0000)
-    .setTitle('¡Acceso Denegado! ❌')
-    .setDescription(`Solo el desarrollador (${userMention(developerID)}) puede usar este comando.`)
-    .setTimestamp()
-    .setFooter({ text: 'Refresh System | V1.4.0 🔰', iconURL: client.user.displayAvatarURL({ format: 'png' }) });
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('refresh_changes')
+          .setLabel('Cambios recientes')
+          .setStyle(ButtonStyle.Primary)
+          .setEmoji('📁'),
+        new ButtonBuilder()
+          .setCustomId('refresh_logs')
+          .setLabel('Historial de refresh')
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('📋')
+      );
 
-  await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
-}
+      await interaction.editReply({ embeds: [successEmbed], components: [row] }).catch(() => null);
+      const targetMessage = await interaction.fetchReply().catch(() => null);
+      if (!targetMessage) return;
+      const collector = targetMessage.createMessageComponentCollector({
+        filter: i => i.customId.startsWith('refresh_') && i.user.id === interaction.user.id,
+        time: 60_000
+      });
 
+      collector.on('collect', async i => {
+        await i.deferUpdate();
+        if (i.customId === 'refresh_changes') {
+          const text = yumiRecentChanges.length === 0
+            ? 'No hay cambios recientes desde el último inicio.'
+            : yumiRecentChanges.map(c => `**${c.type}** \`${c.path}\``).join('\n');
+          await i.followUp({
+            embeds: [
+              new EmbedBuilder()
+                .setColor(0x00AFF4)
+                .setTitle('Cambios recientes en comandos')
+                .setDescription(truncate(text, ariyumiDescLimit))
+                .setFooter({ text: 'Refresh | Yumi', iconURL: i.client.user.displayAvatarURL() })
+                .setTimestamp()
+            ],
+            ephemeral: true
+          }).catch(() => { });
+        } else if (i.customId === 'refresh_logs') {
+          const text = yumiRestartLogs.length === 0
+            ? 'No hay historial de refresh.'
+            : yumiRestartLogs.map(r =>
+              `**${r.at.toLocaleString('es-ES')}** — ${r.user}\n${r.count} comandos (${r.scope})${r.errors ? `, ${r.errors} error(es)` : ''}`
+            ).join('\n\n');
+          await i.followUp({
+            embeds: [
+              new EmbedBuilder()
+                .setColor(0x9B59B6)
+                .setTitle('Historial de refresh')
+                .setDescription(truncate(text, ariyumiDescLimit))
+                .setFooter({ text: 'Refresh | Yumi', iconURL: i.client.user.displayAvatarURL() })
+                .setTimestamp()
+            ],
+            ephemeral: true
+          }).catch(() => { });
+        }
+      });
 
-function createSuccessEmbed(result) {
-  return new EmbedBuilder()
-    .setColor(0x00FF00)
-    .setTitle('¡Actualización de Comandos Intentada! ✅')
-    .setDescription(
-      `Se intentó actualizar ${result.registeredCount} comandos globales en Discord.\n` +
-      (result.erroredFilesLoad.length > 0 ? `❌ ${result.erroredFilesLoad.length} archivos tuvieron errores de carga.\n` : '') +
-      `Actualizado por ${userMention(developerID)} ⚙️\n\n` +
-      `**Nota:** La propagación global puede tardar hasta 1 hora. El uso excesivo puede causar rate limits.`
-    )
-    .setTimestamp()
-    .setFooter({ text: 'Refresh System | V1.4.0 🔰', iconURL: client.user.displayAvatarURL({ format: 'png' }) });
-}
-
-
-function createActionRow() {
-  return new ActionRowBuilder()
-    .addComponents(
-      new ButtonBuilder()
-        .setCustomId('refresh_show-changes')
-        .setLabel('Cambios Recientes')
-        .setStyle(ButtonStyle.Primary)
-        .setEmoji('🆕'),
-      new ButtonBuilder()
-        .setCustomId('refresh_show-restarts')
-        .setLabel('Logs de Refresh')
-        .setStyle(ButtonStyle.Secondary)
-        .setEmoji('🔄')
-    );
-}
-
-
-function logRefreshAttempt(interaction, result) {
-  restartLogs.push({
-    timestamp: new Date(),
-    user: interaction.user.tag,
-    description: `Intento de registro API global (${result.registeredCount} comandos, ${result.erroredFilesLoad.length} errores carga).`
-  });
-
-  if (restartLogs.length > 20) restartLogs.shift();
-  if (recentChanges.length > 50) recentChanges = recentChanges.slice(-50);
-}
-
-
-async function handleButtonInteractions(interaction, message) {
-  const filter = i => i.customId.startsWith('refresh_') && i.user.id === interaction.user.id;
-  const collector = interaction.channel.createMessageComponentCollector({ filter, time: 60000 });
-
-  collector.on('collect', async i => {
-    await i.deferUpdate();
-
-    if (i.customId === 'refresh_show-changes') {
-      await showRecentChanges(i);
-    } else if (i.customId === 'refresh_show-restarts') {
-      await showRestartLogs(i);
+      collector.on('end', () => {
+        targetMessage.edit({ components: [] }).catch(() => { });
+      });
+    } catch (err) {
+      yumiLog('error', `Refresh error: ${err.message}`);
+      const errorEmbed = new EmbedBuilder()
+        .setColor(0xED4245)
+        .setTitle('Error al refrescar comandos')
+        .setDescription(truncate(`\`\`\`\n${err.message}\n\`\`\`\nRevisa los logs del bot.`, 3500))
+        .setFooter({ text: 'Refresh | Yumi', iconURL: client.user.displayAvatarURL() })
+        .setTimestamp();
+      try {
+        await interaction.editReply({ embeds: [errorEmbed], components: [] });
+      } catch {
+        await interaction.followUp({ embeds: [errorEmbed], ephemeral: true }).catch(() => { });
+      }
     }
-  });
-
-  collector.on('end', collected => {
-    logger.info(`Collector de refresh finalizado. Recolectadas ${collected.size} interacciones.`);
-    message.edit({ components: [] }).catch(err => logger.error("Error al quitar botones del mensaje refresh:", err));
-  });
-}
-
-
-async function showRecentChanges(i) {
-  if (recentChanges.length === 0) {
-    return i.followUp({ content: 'No hay cambios recientes registrados desde el último inicio.', ephemeral: true });
   }
-
-  const changesEmbed = new EmbedBuilder()
-    .setColor(0x00FFFF)
-    .setTitle('Cambios Recientes en Archivos de Comandos 🆕')
-    .setDescription(recentChanges.map(c => `**${c.type}:** \`${c.path}\``).join('\n').substring(0, 4000))
-    .setTimestamp()
-    .setFooter({ text: 'Sistema de Actualizaciones | V1.4.0', iconURL: i.client.user.displayAvatarURL({ format: 'png' }) });
-
-  await i.followUp({ embeds: [changesEmbed], ephemeral: true });
-}
-
-
-async function showRestartLogs(i) {
-  if (restartLogs.length === 0) {
-    return i.followUp({ content: 'No hay logs de refresh registrados.', ephemeral: true });
-  }
-
-  const restartsEmbed = new EmbedBuilder()
-    .setColor(0x0000FF)
-    .setTitle('Logs de Refresh Recientes 🔄')
-    .setDescription(restartLogs.map(r => `**[${r.timestamp.toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}]** Por ${r.user}:\n*${r.description}*`).join('\n\n').substring(0, 4000))
-    .setTimestamp()
-    .setFooter({ text: 'Updates system ! | V1.4.0 🔰', iconURL: i.client.user.displayAvatarURL({ format: 'png' }) });
-
-  await i.followUp({ embeds: [restartsEmbed], ephemeral: true });
-}
-
-
-async function handleError(interaction, message, error) {
-  logger.error('❌ Error durante el proceso de refresh y registro API:', error);
-
-  const errorEmbed = new EmbedBuilder()
-    .setColor(0xFF0000)
-    .setTitle('❌ ¡Error Durante el Refresh y Registro API! ❌')
-    .setDescription(
-      '🚨 Ocurrió un error al intentar recargar y registrar los comandos en Discord. 🚨\n\n' +
-      `\`\`\`js\n${error.message}\`\`\`\n` +
-      `Revisa los logs, ${userMention(developerID)}. 🔍`
-    )
-    .setTimestamp()
-    .setFooter({ text: 'Refresh System | V1.4.0 🔰', iconURL: interaction.client.user.displayAvatarURL({ format: 'png' }) });
-
-  if (message) {
-    await message.edit({ embeds: [errorEmbed], components: [] }).catch(editError => {
-      logger.error("Error al editar el mensaje de refresh con el error final:", editError);
-    });
-  } else {
-    await interaction.followUp({ embeds: [errorEmbed], ephemeral: true }).catch(followUpError => {
-      logger.error("Error al hacer followUp con el error final de refresh:", followUpError);
-    });
-  }
-}
+};

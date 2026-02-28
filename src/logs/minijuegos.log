@@ -1,0 +1,19 @@
+2026-02-24T00:20:46.183Z [INFO]: Menú minijuegos: collector end. Reason: gameSelected, collected: 1 
+2026-02-24T00:20:50.302Z [INFO]: Blackjack collector end. Reason: playerStand, collected: 1 
+2026-02-24T00:20:53.705Z [INFO]: End game collector (blackjack) end. Reason: buttonClicked, collected: 1 
+2026-02-24T00:20:56.557Z [INFO]: Menú minijuegos: collector end. Reason: gameSelected, collected: 1 
+2026-02-24T00:21:02.519Z [INFO]: Trivia collector end. Reason: answered, collected: 1 
+2026-02-24T00:22:03.518Z [INFO]: End game collector (trivia) end. Reason: time, collected: 0 
+2026-02-24T00:43:09.988Z [INFO]: ✅ Ariyumi — Menú minijuegos: collector end. Reason: gameSelected, collected: 1 
+2026-02-24T00:43:13.327Z [INFO]: Blackjack collector end. Reason: playerStand, collected: 1 
+2026-02-28T09:09:08.839Z [INFO]: ✅ Ariyumi — Menú minijuegos: collector end. Reason: gameSelected, collected: 1 
+2026-02-28T09:09:15.854Z [INFO]: Blackjack collector end. Reason: playerStand, collected: 2 
+2026-02-28T09:09:22.243Z [INFO]: End game collector (blackjack) end. Reason: buttonClicked, collected: 1 
+2026-02-28T09:09:26.263Z [INFO]: ✅ Ariyumi — Menú minijuegos: collector end. Reason: gameSelected, collected: 1 
+2026-02-28T09:09:33.099Z [INFO]: Trivia collector end. Reason: answered, collected: 1 
+2026-02-28T09:09:35.595Z [INFO]: End game collector (trivia) end. Reason: buttonClicked, collected: 1 
+2026-02-28T09:09:41.856Z [INFO]: Trivia collector end. Reason: answered, collected: 1 
+2026-02-28T09:09:44.739Z [INFO]: End game collector (trivia) end. Reason: buttonClicked, collected: 1 
+2026-02-28T09:09:50.123Z [INFO]: Trivia collector end. Reason: answered, collected: 1 
+2026-02-28T09:09:54.567Z [INFO]: End game collector (trivia) end. Reason: buttonClicked, collected: 1 
+2026-02-28T09:10:55.441Z [INFO]: ✅ Ariyumi — Menú minijuegos: collector end. Reason: time, collected: 0 

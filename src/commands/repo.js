@@ -3,7 +3,7 @@ require('dotenv').config();
 
 const developerID = process.env.DEVELOPER_ID;
 const githubLink = 'https://github.com/Ardiendo/Yumi.git';
-const footerText = 'Repo system| V1.4.0 🔰';
+const footerText = 'Repo system| V1.4.1 🔰';
 
 async function sendAccessDeniedMessage(interaction, client) {
     const errorEmbed = new EmbedBuilder()

@@ -5,12 +5,11 @@ const path = require('path');
 const { REST } = require('@discordjs/rest');
 const { Routes } = require('discord-api-types/v9');
 const os = require('os');
-const { default: mongoose } = require('mongoose');
 const { random } = require('colors');
-const { getMongoDbStatus } = require('../utils/mongoDbStatus');
+const { getMySQLStatus } = require('../utils/database');
 
-const botVersion = '1.4.0';
-const developer = '_.aari._';
+const botVersion = '1.4.1';
+const developer = process.env.DEVELOPER_NAME || '_.aari._';
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -103,7 +102,7 @@ async function handleRefreshCommand(i, originalInteraction, client, reply) {
     .setDescription('🚀 Intentando refrescar los comandos y mejorar el ping de Yumi... 🚀\n\nPor favor, espera un momento. 😊')
     .setTimestamp()
     .setFooter({
-      text: 'Sistema de Mantenimiento | V1.4.0',
+      text: 'Sistema de Mantenimiento | V1.4.1',
       iconURL: client.user.displayAvatarURL({ format: 'png', dynamic: true }),
     });
 
@@ -119,7 +118,7 @@ async function handleRefreshCommand(i, originalInteraction, client, reply) {
       .setDescription('Los comandos han sido recargados exitosamente.')
       .setTimestamp()
       .setFooter({
-        text: 'Sistema de Mantenimiento | V1.4.0',
+        text: 'Sistema de Mantenimiento | V1.4.1',
         iconURL: client.user.displayAvatarURL({ format: 'png', dynamic: true }),
       });
 
@@ -198,41 +197,41 @@ async function handleShowChanges(i, client) {
         {
           name: '🚀 ¡Yumi ha sido actualizada!',
           value: 'A continuación se detallan los cambios, mejoras y nuevas funcionalidades que se han implementado en el sistema. Estas actualizaciones buscan mejorar tanto la experiencia de usuario como la eficiencia de las operaciones.\n\n' +
-          '**1. Mejora de Comandos:**\n' +
-          '- **Comandos de Moderación (Ban, Kick, Mute, Clear):**\n' +
-          '  - Mayor gestión de errores con mensajes detallados.\n' +
-          '  - Respuestas interactivas con embeds que informan sobre el estado de las acciones.\n' +
-          '  - Detalles adicionales como la razón y el usuario que ejecutó el comando.\n\n' +
-          '- **Mejora en el Comando `avatar`:**\n' +
-          '  - Se implementó un sistema de descarga para el avatar de los miembros.\n' +
-          '  - Mensajes de error mejorados y más amigables con emojis y colores.\n\n' +
-          '- **Comando `mute`:**\n' +
-          '  - Rediseño del flujo de trabajo para una mayor robustez.\n' +
-          '  - Validaciones mejoradas para controlar si el miembro está silenciado.\n' +
-          '  - Mensajes claros y gestión del tiempo de mute.\n\n' +
-          '- **Comando `clear`:**\n' +
-          '  - Validación más robusta del número de mensajes a eliminar.\n' +
-          '  - Resumen detallado de los mensajes eliminados.\n' +
-          '  - Optimización para eliminar mensajes en lotes de manera eficiente.\n\n' +
-          '- **Estado y Comandos Disponibles en el Bot:**\n' +
-          '  - Mensaje visual con el estado de actividad del bot.\n' +
-          '  - Lista dinámica de comandos disponibles que se actualiza al reiniciar el bot.\n\n' +
-          '- **Mejoras Estéticas:**\n' +
-          '  - Mensajes de error más amigables y fáciles de entender.\n' +
-          '  - Uso consistente de embeds con colores y emojis personalizados.\n\n' +
-          '- **Optimización en el envío de Embeds:**\n' +
-          '  - Mejor manejo de errores al enviar embeds, con un sistema de "try-catch".\n' +
-          '  - Errores presentados con un diseño visual consistente y mensajes claros.\n\n' +
-          '- **Notificación al Canal de Log:**\n' +
-          '  - Nueva característica de notificación en el canal de log al iniciar el bot, con detalles sobre los comandos activos.\n\n' +
-          '**Resumen:**\n' +
-          'Estas actualizaciones mejoran la funcionalidad y el rendimiento de Yumi Bot, enriqueciendo la experiencia de moderación, la interacción con los usuarios y la estética general del sistema. ¡Ahora es más fácil gestionar miembros y realizar tareas de moderación de manera fluida y eficiente!\n\n' +
-          '**¡soon 1.4.0.1! 🚀**'
+            '**1. Mejora de Comandos:**\n' +
+            '- **Comandos de Moderación (Ban, Kick, Mute, Clear):**\n' +
+            '  - Mayor gestión de errores con mensajes detallados.\n' +
+            '  - Respuestas interactivas con embeds que informan sobre el estado de las acciones.\n' +
+            '  - Detalles adicionales como la razón y el usuario que ejecutó el comando.\n\n' +
+            '- **Mejora en el Comando `avatar`:**\n' +
+            '  - Se implementó un sistema de descarga para el avatar de los miembros.\n' +
+            '  - Mensajes de error mejorados y más amigables con emojis y colores.\n\n' +
+            '- **Comando `mute`:**\n' +
+            '  - Rediseño del flujo de trabajo para una mayor robustez.\n' +
+            '  - Validaciones mejoradas para controlar si el miembro está silenciado.\n' +
+            '  - Mensajes claros y gestión del tiempo de mute.\n\n' +
+            '- **Comando `clear`:**\n' +
+            '  - Validación más robusta del número de mensajes a eliminar.\n' +
+            '  - Resumen detallado de los mensajes eliminados.\n' +
+            '  - Optimización para eliminar mensajes en lotes de manera eficiente.\n\n' +
+            '- **Estado y Comandos Disponibles en el Bot:**\n' +
+            '  - Mensaje visual con el estado de actividad del bot.\n' +
+            '  - Lista dinámica de comandos disponibles que se actualiza al reiniciar el bot.\n\n' +
+            '- **Mejoras Estéticas:**\n' +
+            '  - Mensajes de error más amigables y fáciles de entender.\n' +
+            '  - Uso consistente de embeds con colores y emojis personalizados.\n\n' +
+            '- **Optimización en el envío de Embeds:**\n' +
+            '  - Mejor manejo de errores al enviar embeds, con un sistema de "try-catch".\n' +
+            '  - Errores presentados con un diseño visual consistente y mensajes claros.\n\n' +
+            '- **Notificación al Canal de Log:**\n' +
+            '  - Nueva característica de notificación en el canal de log al iniciar el bot, con detalles sobre los comandos activos.\n\n' +
+            '**Resumen:**\n' +
+            'Estas actualizaciones mejoran la funcionalidad y el rendimiento de Yumi Bot, enriqueciendo la experiencia de moderación, la interacción con los usuarios y la estética general del sistema. ¡Ahora es más fácil gestionar miembros y realizar tareas de moderación de manera fluida y eficiente!\n\n' +
+            '**¡soon 1.4.0.1! 🚀**'
         }
       )
       .setTimestamp()
       .setFooter({
-        text: 'Sistema de Actualizaciones | V1.4.0 ✨',
+        text: 'Sistema de Actualizaciones | V1.4.1 ✨',
         iconURL: client.user.displayAvatarURL({ format: 'png', dynamic: true }),
       });
 
@@ -258,7 +257,7 @@ async function refreshCommands(client, interaction) {
   const rest = new REST({ version: '9' }).setToken(process.env.DISCORD_TOKEN);
 
   await rest.put(
-    Routes.applicationGuildCommands(client.user.id, interaction.guildId ),
+    Routes.applicationGuildCommands(client.user.id, interaction.guildId),
     { body: commands },
   );
 }
@@ -301,24 +300,24 @@ async function createYumiEmbed(client) {
   const memoryPercent = ((process.memoryUsage().heapUsed / os.totalmem()) * 100).toFixed(2);
   const latency = client.ws.ping > 0 ? `\`${client.ws.ping} ms\`` : 'Calculando...';
   const serverCount = client.guilds.cache.size;
-  const userCount = client.users.cache.size; 
-                                           
+  const userCount = client.users.cache.size;
+
   const nodeVersion = process.version;
   const discordJsVersion = require('discord.js').version;
   const systemPlatform = process.platform;
   const systemArch = process.arch;
   const systemUptime = formatUptime(os.uptime());
   const lastUpdate = `<t:${Math.floor(Date.now() / 1000)}:R>`;
-  
-  const mongoDbStatus = await getMongoDbStatus();
+
+  const mysqlStatus = await getMySQLStatus();
 
 
   const embed = new EmbedBuilder()
-    .setColor(0x0099FF) 
+    .setColor(0x0099FF)
     .setThumbnail(client.user.displayAvatarURL({ dynamic: true, size: 512 }))
     .addFields(
       { name: '🤖 Estado del Bot', value: botStatus, inline: true },
-      { name: '⏳ Último Inicio', value: lastUpdate, inline: true }, 
+      { name: '⏳ Último Inicio', value: lastUpdate, inline: true },
       { name: '📅 Versión', value: `\`${botVersion}\``, inline: true },
       { name: '👨‍💻 Desarrollador', value: developer, inline: true },
       { name: '🕒 Tiempo Activo', value: `\`${uptime}\``, inline: true },
@@ -328,7 +327,7 @@ async function createYumiEmbed(client) {
         inline: true,
       },
       { name: '📶 Latencia API', value: latency, inline: true },
-      { name: '💾 Estado de MongoDB', value: mongoDbStatus, inline: true }, 
+      { name: '💾 Estado de MySQL', value: mysqlStatus, inline: true },
       { name: '🌐 Servidores', value: `\`${serverCount}\``, inline: true },
       { name: '👥 Usuarios (Caché)', value: `\`${userCount}\``, inline: true },
       { name: '📚 Node.js', value: `\`${nodeVersion}\``, inline: true },
@@ -336,8 +335,8 @@ async function createYumiEmbed(client) {
       { name: '💻 Sistema', value: `\`${systemPlatform} (${systemArch})\``, inline: true },
       { name: '⏳ Tiempo Activo del Sistema', value: `\`${systemUptime}\``, inline: true },
       { name: '⚙️ Uso de CPU', value: `\`${await getCPUUsage()}%\``, inline: true },
-      
-      { name: '📅 Última Actualización | Embed', value: lastUpdate, inline: true }, 
+
+      { name: '📅 Última Actualización | Embed', value: lastUpdate, inline: true },
       { name: '🔄 Updates Recientes', value: '¡Haz clic en el botón de abajo para ver los cambios recientes!', inline: true },
     )
 
@@ -368,7 +367,7 @@ function formatBytes(bytes) {
 }
 
 function formatMemoryUsage(bytes) {
-  return (bytes / 1024 / 1024).toFixed(2); 
+  return (bytes / 1024 / 1024).toFixed(2);
 }
 
 async function getCPUUsage() {
@@ -438,7 +437,7 @@ async function handleRefreshError(error, refreshMsg) {
     )
     .setTimestamp()
     .setFooter({
-      text: 'Sistema de Mantenimiento | V1.4.0',
+      text: 'Sistema de Mantenimiento | V1.4.1',
       iconURL: refreshMsg.client.user.displayAvatarURL({ format: 'png', dynamic: true }),
     });
 
@@ -463,7 +462,7 @@ async function handleShowChangesError(i, error) {
     )
     .setTimestamp()
     .setFooter({
-      text: 'Sistema de Actualizaciones | V1.4.0',
+      text: 'Sistema de Actualizaciones | V1.4.1',
       iconURL: i.client.user.displayAvatarURL({ format: 'png', dynamic: true }),
     });
 

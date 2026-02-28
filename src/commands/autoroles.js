@@ -8,16 +8,16 @@ module.exports = {
         .setDMPermission(false),
 
     async execute(interaction) {
-        
+
         const mantenimientoEmbed = new EmbedBuilder()
             .setColor('#E67E22')
             .setTitle('🔧 ¡Comando en Mantenimiento!')
             .setDescription('Estoy trabajando para mejorar el sistema de autoroles.\n\n' +
-                            'Esta función estará disponible nuevamente pronto.\n' +
-                            '¡Agradezco tu paciencia!')
+                'Esta función estará disponible nuevamente pronto.\n' +
+                '¡Agradezco tu paciencia!')
             .setThumbnail('https://cdn.discordapp.com/avatars/1249418453131984939/a_62ed11c9a24f4a45c41397b042529c71.gif?size=512')
-            .setFooter({ 
-                text: 'Yumi - Sistema de Autoroles | V.1.4.0',
+            .setFooter({
+                text: 'Yumi - Sistema de Autoroles | V.1.4.1',
                 iconURL: 'https://cdn.discordapp.com/avatars/1249418453131984939/a_62ed11c9a24f4a45c41397b042529c71.gif?size=512'
             });
 
@@ -56,7 +56,7 @@ module.exports = {
         });
 
         collector.on('end', () => {
-            interaction.editReply({ components: [ ] }).catch(() => {});
+            interaction.editReply({ components: [] }).catch(() => { });
         });
     }
 };

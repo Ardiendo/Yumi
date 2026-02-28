@@ -4,11 +4,7 @@ const Avatar = require('../models/avatar');
 
 async function saveAvatar(userId, avatarURL) {
     try {
-        await Avatar.findOneAndUpdate(
-            { userId },
-            { avatarURL, lastUpdated: new Date() },
-            { upsert: true }
-        );
+        await Avatar.upsert({ userId, avatarURL, lastUpdated: new Date() });
         console.log(`✅ Avatar guardado para ${userId}`);
     } catch (err) {
         console.error('❌ Error al guardar avatar:', err);

@@ -1,4 +1,43 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ComponentType, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+const path = require('path');
+const { createLogger, format, transports } = require('winston');
+
+const MSG_ERROR = '❌ Joronos —';
+const MSG_OK = '✅ Ariyumi —';
+
+const yumiLogger = createLogger({
+    level: 'info',
+    format: format.combine(
+        format.timestamp(),
+        format.printf(({ timestamp, level, message, ...meta }) => `${timestamp} [${level.toUpperCase()}]: ${message} ${Object.keys(meta).length ? JSON.stringify(meta) : ''}`)
+    ),
+    transports: [
+        new transports.File({ filename: path.join(__dirname, '..', 'logs', 'minijuegos.log') }),
+        new transports.Console({ format: format.simple() })
+    ]
+});
+
+const EMBED_COLORS = [0x5865F2, 0x57F287, 0xFEE75C, 0xED4245, 0xEB459E, 0x00AFF4, 0x9B59B6, 0xE67E22];
+function getRandomEmbedColor() {
+    return EMBED_COLORS[Math.floor(Math.random() * EMBED_COLORS.length)];
+}
+
+const IMAGES = {
+    menu: 'https://i.imgur.com/8QnZhhN.png',
+    blackjack: 'https://i.imgur.com/6QK0xH2.png',
+    ppt: 'https://i.imgur.com/6QK0xH2.png',
+    adivina: 'https://i.imgur.com/6QK0xH2.png',
+    ahorcado: 'https://i.imgur.com/6QK0xH2.png',
+    trivia: 'https://i.imgur.com/6QK0xH2.png'
+};
+
+function buildErrorEmbed(title, description) {
+    return new EmbedBuilder()
+        .setColor(0xED4245)
+        .setTitle(title || '❌ Error')
+        .setDescription(description || 'Ha ocurrido un error. Inténtalo de nuevo más tarde.')
+        .setTimestamp();
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -7,19 +46,18 @@ module.exports = {
 
     async execute(interaction) {
         try {
-            await displayMainMenu(interaction); 
+            await displayMainMenu(interaction);
         } catch (error) {
-            console.error('Error al ejecutar el comando /minijuegos:', error);
-            const errorEmbed = new EmbedBuilder()
-                .setColor('Red')
-                .setTitle('❌ Error')
-                .setDescription('Hubo un error al iniciar el menú de minijuegos. Por favor, inténtalo de nuevo más tarde.');
-
-            
-             if (interaction.replied || interaction.deferred) {
-                await interaction.followUp({ embeds: [errorEmbed], ephemeral: true }).catch(console.error);
-            } else {
-                await interaction.reply({ embeds: [errorEmbed], ephemeral: true }).catch(console.error);
+            yumiLogger.error(`${MSG_ERROR} Error al ejecutar /minijuegos: ${error.message}`);
+            const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al iniciar el menú de minijuegos. Por favor, inténtalo de nuevo más tarde.');
+            try {
+                if (interaction.replied || interaction.deferred) {
+                    await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
+                } else {
+                    await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
+                }
+            } catch (e) {
+                yumiLogger.error(`${MSG_ERROR} No se pudo enviar mensaje de error al usuario: ${e.message}`);
             }
         }
     },
@@ -29,10 +67,11 @@ module.exports = {
 async function displayMainMenu(interaction, isUpdate = false) {
     try {
         const mainEmbed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor(getRandomEmbedColor())
             .setTitle('🎮 Minijuegos')
             .setDescription('Selecciona un juego del menú para comenzar a jugar.')
             .setThumbnail(interaction.client.user.displayAvatarURL())
+            .setImage(IMAGES.menu)
             .setFooter({ text: `Solicitado por ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL() })
             .setTimestamp();
 
@@ -50,43 +89,35 @@ async function displayMainMenu(interaction, isUpdate = false) {
                     ])
             );
 
-        const messagePayload = {
-            embeds: [mainEmbed],
-            components: [menu],
-            fetchReply: true 
-        };
+        const messagePayload = { embeds: [mainEmbed], components: [menu] };
 
-        let response;
-      if (isUpdate) {
-          
-          response = await interaction.editReply(messagePayload);
-      } else {
-          
-           if (interaction.replied || interaction.deferred) {
-                response = await interaction.editReply(messagePayload);
+        if (isUpdate) {
+            await interaction.editReply(messagePayload);
+        } else {
+            if (interaction.replied || interaction.deferred) {
+                await interaction.editReply(messagePayload);
             } else {
-                response = await interaction.reply(messagePayload);
+                await interaction.reply(messagePayload);
             }
-      }
-        
-        const message = await interaction.channel.messages.fetch(response.id); 
+        }
+        const message = await interaction.fetchReply();
 
-       
+
         const filter = (i) => i.user.id === interaction.user.id;
         const collector = message.createMessageComponentCollector({
             componentType: ComponentType.StringSelect,
             filter,
-            time: 60000 
+            time: 60000
         });
 
         collector.on('collect', async i => {
-            
-            await i.deferUpdate(); 
+
+            await i.deferUpdate();
 
             const selectedGame = i.values[0];
 
-            
-            collector.stop('gameSelected'); 
+
+            collector.stop('gameSelected');
 
             switch (selectedGame) {
                 case 'blackjack':
@@ -108,39 +139,31 @@ async function displayMainMenu(interaction, isUpdate = false) {
         });
 
         collector.on('end', (collected, reason) => {
-            
             if (reason !== 'gameSelected' && collected.size === 0) {
-                 const expiredEmbed = new EmbedBuilder()
-                    .setColor('Red')
+                const expiredEmbed = new EmbedBuilder()
+                    .setColor(getRandomEmbedColor())
                     .setTitle('🎮 Minijuegos')
                     .setDescription('El menú de selección ha expirado. Usa el comando `/minijuegos` nuevamente para jugar.')
                     .setTimestamp();
-                interaction.editReply({ embeds: [expiredEmbed], components: [] }).catch(() => { /* Ignore errors if message is deleted */ });
+                interaction.editReply({ embeds: [expiredEmbed], components: [] }).catch(() => { });
             }
-             
-             else if (reason === 'gameSelected') {
-                 
-                 // interaction.editReply({ components: [] }).catch(()=>{}); 
+            yumiLogger.info(`${MSG_OK} Menú minijuegos: collector end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
+        });
 
-            console.log(`Main menu collector ended. Reason: ${reason || 'timeout'}. Collected ${collected.size} interactions.`);
 
-             }}); 
-
-        
 
     } catch (error) {
-         console.error('Error displaying main menu:', error);
-         const errorEmbed = new EmbedBuilder()
-            .setColor('Red')
-            .setTitle('❌ Error')
-            .setDescription('Hubo un error al mostrar el menú principal.');
-        
-         if (interaction.replied || interaction.deferred) {
-             await interaction.followUp({ embeds: [errorEmbed], ephemeral: true }).catch(console.error);
-         } else {
-             
-             await interaction.reply({ embeds: [errorEmbed], ephemeral: true }).catch(console.error);
-         }
+        yumiLogger.error(`${MSG_ERROR} Error mostrando menú principal minijuegos: ${error.message}`);
+        const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al mostrar el menú principal.');
+        try {
+            if (interaction.replied || interaction.deferred) {
+                await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
+            } else {
+                await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
+            }
+        } catch (e) {
+            yumiLogger.error(`${MSG_ERROR} No se pudo enviar error de menú al usuario: ${e.message}`);
+        }
     }
 }
 
@@ -159,12 +182,8 @@ async function showEndGameOptions(interaction, gameType, finalEmbed) {
                     .setStyle(ButtonStyle.Secondary)
             );
 
-        // Update the message with the final game embed and the new buttons
-        const message = await interaction.editReply({
-             embeds: [finalEmbed], 
-             components: [actionRow],
-             fetchReply: true // Ensure we get the message object
-        });
+        await interaction.editReply({ embeds: [finalEmbed], components: [actionRow] });
+        const message = await interaction.fetchReply();
 
         // Collector for the "Play Again" / "Main Menu" buttons
         const filter = (i) => i.user.id === interaction.user.id; // Only original user
@@ -201,18 +220,22 @@ async function showEndGameOptions(interaction, gameType, finalEmbed) {
                         ButtonBuilder.from(actionRow.components[0]).setDisabled(true), // Play Again disabled
                         ButtonBuilder.from(actionRow.components[1]).setDisabled(true)  // Main Menu disabled
                     );
-                interaction.editReply({ components: [disabledRow] }).catch(() => { /* Ignore errors */ });
+                interaction.editReply({ components: [disabledRow] }).catch(() => { });
             }
-             console.log(`End game collector ended for ${gameType}. Reason: ${reason || 'timeout'}. Collected: ${collected.size}`);
+            yumiLogger.info(`End game collector (${gameType}) end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
         });
 
     } catch (error) {
-        console.error(`Error in showEndGameOptions for ${gameType}:`, error);
-        // Attempt to notify the user about the error in the post-game options phase
+        yumiLogger.error(`${MSG_ERROR} Error en showEndGameOptions (${gameType}): ${error.message}`);
         try {
-             await interaction.followUp({ content: 'Error al mostrar las opciones de fin de juego.', ephemeral: true });
-        } catch (e) { // Handle cases where interaction might be too old
-            console.error("Failed to send follow-up error for end game options:", e)
+            if (interaction.replied || interaction.deferred) {
+                await interaction.followUp({
+                    embeds: [buildErrorEmbed('❌ Error', 'Error al mostrar las opciones de fin de juego.')],
+                    ephemeral: true
+                });
+            }
+        } catch (e) {
+            yumiLogger.error(`${MSG_ERROR} No se pudo enviar error de opciones fin de juego: ${e.message}`);
         }
     }
 }
@@ -225,9 +248,9 @@ async function playBlackjack(interaction) {
         let botMano = [];
         let baraja = [];
 
-        function crearBaraja() { baraja = []; const p=['♥','♦','♣','♠'], v=['A','2','3','4','5','6','7','8','9','10','J','Q','K']; p.forEach(p=>v.forEach(v=>baraja.push(`${v}${p}`))); baraja.sort(()=>Math.random()-0.5); } // Shuffled
-        function valorCarta(c) { const v=c.slice(0,-1); if(v==='A') return 11; if(['J','Q','K'].includes(v)) return 10; return parseInt(v);}
-        function calcularMano(mano) { let t=0,a=0; mano.forEach(c=>{let val=valorCarta(c); t+=val; if(val===11)a++;}); while(t>21&&a>0){t-=10;a--;} return t;}
+        function crearBaraja() { baraja = []; const p = ['♥', '♦', '♣', '♠'], v = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']; p.forEach(p => v.forEach(v => baraja.push(`${v}${p}`))); baraja.sort(() => Math.random() - 0.5); } // Shuffled
+        function valorCarta(c) { const v = c.slice(0, -1); if (v === 'A') return 11; if (['J', 'Q', 'K'].includes(v)) return 10; return parseInt(v); }
+        function calcularMano(mano) { let t = 0, a = 0; mano.forEach(c => { let val = valorCarta(c); t += val; if (val === 11) a++; }); while (t > 21 && a > 0) { t -= 10; a--; } return t; }
         function repartirCarta() { return baraja.pop(); } // More efficient than splice
 
         crearBaraja();
@@ -238,8 +261,9 @@ async function playBlackjack(interaction) {
         let botTotal = calcularMano(botMano); // Calculate initial bot total for potential immediate Blackjack
 
         const embed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor(getRandomEmbedColor())
             .setTitle('🃏 Blackjack')
+            .setThumbnail(IMAGES.blackjack)
             .setDescription(`**Tu mano:** ${jugadorMano.join(' ')} (${jugadorTotal})\n**Mano del bot:** ${botMano[0]} ?`);
 
         const botones = new ActionRowBuilder()
@@ -248,14 +272,12 @@ async function playBlackjack(interaction) {
                 new ButtonBuilder().setCustomId('plantarse').setLabel('Plantarse').setStyle(ButtonStyle.Secondary),
             );
 
-        // Initial reply or update
-        // Need to handle if interaction is from 'play again' button (already deferred/replied)
-        let message;
-        if (interaction.isButton() || interaction.isStringSelectMenu()) { // Check if it's a component interaction
-             message = await interaction.editReply({ embeds: [embed], components: [botones], fetchReply: true });
-        } else { // Should not happen with current flow, but safe fallback
-             message = await interaction.reply({ embeds: [embed], components: [botones], fetchReply: true });
+        if (interaction.isButton() || interaction.isStringSelectMenu()) {
+            await interaction.editReply({ embeds: [embed], components: [botones] });
+        } else {
+            await interaction.reply({ embeds: [embed], components: [botones] });
         }
+        const message = await interaction.fetchReply();
 
         // Check for immediate Blackjacks
         if (jugadorTotal === 21 || botTotal === 21) {
@@ -288,8 +310,8 @@ async function playBlackjack(interaction) {
                     // Update embed, keep buttons active
                     embed.setDescription(`**Tu mano:** ${jugadorMano.join(' ')} (${jugadorTotal})\n**Mano del bot:** ${botMano[0]} ?`);
                     await i.editReply({ embeds: [embed], components: [botones] }); // Use editReply on the component interaction
-                     // Reset collector timer on activity (optional)
-                     // collector.resetTimer(); 
+                    // Reset collector timer on activity (optional)
+                    // collector.resetTimer(); 
                 }
             } else if (i.customId === 'plantarse') {
                 collector.stop('playerStand'); // Stop collecting game actions
@@ -314,20 +336,20 @@ async function playBlackjack(interaction) {
         });
 
         collector.on('end', (collected, reason) => {
-             // Handle timeout only if game didn't end normally
+            // Handle timeout only if game didn't end normally
             if (reason !== 'playerBust' && reason !== 'playerStand' && collected.size === 0) {
-                 embed.setDescription(`**Tu mano:** ${jugadorMano.join(' ')} (${jugadorTotal})\n**Mano del bot:** ${botMano[0]} ?\n\n⏱️ Se acabó el tiempo. El juego ha sido cancelado.`);
-                 // Use the original interaction context for timeout editReply if possible
-                 interaction.editReply({ embeds: [embed], components: [] }).catch(() => {}); 
-                 // No end game options on timeout cancellation
+                embed.setDescription(`**Tu mano:** ${jugadorMano.join(' ')} (${jugadorTotal})\n**Mano del bot:** ${botMano[0]} ?\n\n⏱️ Se acabó el tiempo. El juego ha sido cancelado.`);
+                // Use the original interaction context for timeout editReply if possible
+                interaction.editReply({ embeds: [embed], components: [] }).catch(() => { });
+                // No end game options on timeout cancellation
             }
-            console.log(`Blackjack collector ended. Reason: ${reason || 'timeout'}. Collected: ${collected.size}`);
+            yumiLogger.info(`Blackjack collector end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
         });
 
     } catch (error) {
-        console.error('Error al jugar Blackjack:', error);
-        const errorEmbed = new EmbedBuilder().setColor('Red').setTitle('❌ Error').setDescription('Hubo un error al jugar Blackjack.');
-        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(()=>{}); // Try to edit reply
+        yumiLogger.error(`${MSG_ERROR} Error al jugar Blackjack: ${error.message}`);
+        const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al jugar Blackjack.');
+        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(() => { });
     }
 }
 
@@ -336,8 +358,9 @@ async function playBlackjack(interaction) {
 async function playPPT(interaction) {
     try {
         const embed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor(getRandomEmbedColor())
             .setTitle('✂️ Piedra, Papel o Tijera')
+            .setThumbnail(IMAGES.ppt)
             .setDescription('Elige una opción para jugar:');
 
         const botones = new ActionRowBuilder()
@@ -347,12 +370,12 @@ async function playPPT(interaction) {
                 new ButtonBuilder().setCustomId('tijera').setLabel('Tijera').setEmoji('✂️').setStyle(ButtonStyle.Primary),
             );
 
-        let message;
         if (interaction.isButton() || interaction.isStringSelectMenu()) {
-            message = await interaction.editReply({ embeds: [embed], components: [botones], fetchReply: true });
+            await interaction.editReply({ embeds: [embed], components: [botones] });
         } else {
-            message = await interaction.reply({ embeds: [embed], components: [botones], fetchReply: true });
+            await interaction.reply({ embeds: [embed], components: [botones] });
         }
+        const message = await interaction.fetchReply();
 
         const filter = i => i.user.id === interaction.user.id;
         const collector = message.createMessageComponentCollector({ componentType: ComponentType.Button, filter, time: 30000 }); // 30 seconds
@@ -371,8 +394,8 @@ async function playPPT(interaction) {
 
             if (playerEleccion === botEleccion) { resultado = 'Empate'; emoji = '🔄'; }
             else if ((playerEleccion === 'piedra' && botEleccion === 'tijera') ||
-                     (playerEleccion === 'papel' && botEleccion === 'piedra') ||
-                     (playerEleccion === 'tijera' && botEleccion === 'papel')) {
+                (playerEleccion === 'papel' && botEleccion === 'piedra') ||
+                (playerEleccion === 'tijera' && botEleccion === 'papel')) {
                 resultado = '¡Has ganado!'; emoji = '🏆';
             } else {
                 resultado = 'Has perdido'; emoji = '😢';
@@ -386,15 +409,14 @@ async function playPPT(interaction) {
         collector.on('end', (collected, reason) => {
             if (reason !== 'choiceMade' && collected.size === 0) {
                 embed.setDescription('⏱️ Se acabó el tiempo para elegir.');
-                interaction.editReply({ embeds: [embed], components: [] }).catch(() => {});
-                // No end game options on timeout
+                interaction.editReply({ embeds: [embed], components: [] }).catch(() => { });
             }
-            console.log(`PPT collector ended. Reason: ${reason || 'timeout'}. Collected: ${collected.size}`);
+            yumiLogger.info(`PPT collector end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
         });
     } catch (error) {
-        console.error('Error al jugar PPT:', error);
-         const errorEmbed = new EmbedBuilder().setColor('Red').setTitle('❌ Error').setDescription('Hubo un error al jugar Piedra, Papel o Tijera.');
-        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(()=>{});
+        yumiLogger.error(`${MSG_ERROR} Error al jugar PPT: ${error.message}`);
+        const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al jugar Piedra, Papel o Tijera.');
+        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(() => { });
     }
 }
 
@@ -406,8 +428,9 @@ async function playAdivinaNumero(interaction) {
         const maxIntentos = 7;
 
         const embed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor(getRandomEmbedColor())
             .setTitle('🔢 Adivina el Número')
+            .setThumbnail(IMAGES.adivina)
             .setDescription(`He pensado en un número entre 1 y 100.\nTienes ${maxIntentos} intentos para adivinarlo.\n\nUsa los botones de abajo.`);
 
         const botones = new ActionRowBuilder()
@@ -416,12 +439,12 @@ async function playAdivinaNumero(interaction) {
                 new ButtonBuilder().setCustomId('rendirse-num-btn').setLabel('Rendirse').setStyle(ButtonStyle.Danger)
             );
 
-        let message;
-         if (interaction.isButton() || interaction.isStringSelectMenu()) {
-            message = await interaction.editReply({ embeds: [embed], components: [botones], fetchReply: true });
+        if (interaction.isButton() || interaction.isStringSelectMenu()) {
+            await interaction.editReply({ embeds: [embed], components: [botones] });
         } else {
-            message = await interaction.reply({ embeds: [embed], components: [botones], fetchReply: true });
+            await interaction.reply({ embeds: [embed], components: [botones] });
         }
+        const message = await interaction.fetchReply();
 
         const filter = i => i.user.id === interaction.user.id;
         const collector = message.createMessageComponentCollector({ componentType: ComponentType.Button, filter, time: 120000 }); // 2 minutes
@@ -441,16 +464,18 @@ async function playAdivinaNumero(interaction) {
                     .setCustomId(`guess-modal-${i.id}`) // Unique ID per interaction
                     .setTitle("Adivina el Número");
 
+                const label = new LabelBuilder()
+                    .setLabel("Escribe un número del 1 al 100");
+
                 const numberInput = new TextInputBuilder()
                     .setCustomId('numero-input')
-                    .setLabel("Escribe un número del 1 al 100")
                     .setStyle(TextInputStyle.Short)
                     .setMinLength(1)
                     .setMaxLength(3)
                     .setPlaceholder("Tu intento")
                     .setRequired(true);
 
-                modal.addComponents(new ActionRowBuilder().addComponents(numberInput));
+                modal.addLabelComponents(new ActionRowBuilder().addComponents(label, numberInput));
                 await i.showModal(modal);
 
                 // Wait for Modal submission
@@ -466,16 +491,16 @@ async function playAdivinaNumero(interaction) {
                     let messageText = '';
 
                     if (isNaN(guess) || guess < 1 || guess > 100) {
-                         messageText = `"${guessStr}" no es un número válido entre 1 y 100.\nIntenta de nuevo. Tienes ${maxIntentos - intentos} intentos restantes.`;
-                         if (intentos >= maxIntentos) {
-                             collector.stop('invalidLastAttempt');
-                              messageText = `"${guessStr}" no es un número válido.\n❌ Se acabaron tus intentos.\nEl número era **${numeroSecreto}**.`;
-                              embed.setDescription(messageText);
-                              await showEndGameOptions(modalResponse, 'adivina', embed); // Use modal interaction here
-                         } else {
-                              embed.setDescription(messageText);
-                              await modalResponse.editReply({ embeds: [embed], components: [botones] }); // Update after invalid modal
-                         }
+                        messageText = `"${guessStr}" no es un número válido entre 1 y 100.\nIntenta de nuevo. Tienes ${maxIntentos - intentos} intentos restantes.`;
+                        if (intentos >= maxIntentos) {
+                            collector.stop('invalidLastAttempt');
+                            messageText = `"${guessStr}" no es un número válido.\n❌ Se acabaron tus intentos.\nEl número era **${numeroSecreto}**.`;
+                            embed.setDescription(messageText);
+                            await showEndGameOptions(modalResponse, 'adivina', embed); // Use modal interaction here
+                        } else {
+                            embed.setDescription(messageText);
+                            await modalResponse.editReply({ embeds: [embed], components: [botones] }); // Update after invalid modal
+                        }
                     } else if (guess === numeroSecreto) {
                         collector.stop('correctGuess');
                         messageText = `🎉 ¡Felicidades! Has adivinado el número **${numeroSecreto}**.\nIntentos utilizados: ${intentos}/${maxIntentos}`;
@@ -490,45 +515,43 @@ async function playAdivinaNumero(interaction) {
                         const pista = guess < numeroSecreto ? 'mayor' : 'menor';
                         messageText = `Tu intento: ${guess}\nEl número es **${pista}** que tu intento.\nTienes ${maxIntentos - intentos} intentos restantes.`;
                         embed.setDescription(messageText);
-                         await modalResponse.editReply({ embeds: [embed], components: [botones] }); // Update after guess modal
-                         // collector.resetTimer(); // Optional: Reset button collector timer
+                        await modalResponse.editReply({ embeds: [embed], components: [botones] }); // Update after guess modal
+                        // collector.resetTimer(); // Optional: Reset button collector timer
                     }
 
                 } catch (err) {
-                     // Modal timeout or other error
-                     console.log("Modal timed out or failed:", err);
-                     // No update needed if modal just times out, button collector is still active unless main time runs out
-                     // If it's another error, maybe stop the game.
-                     if (!(err.code === 'InteractionCollectorError')) { // If not a standard timeout
-                          collector.stop('modalError');
-                          embed.setDescription('Hubo un problema al procesar tu intento.');
-                          await interaction.editReply({ embeds: [embed], components:[]}).catch(()=>{}); // Edit original interaction reply
-                     }
+                    // Modal timeout or other error
+                    console.log("Modal timed out or failed:", err);
+                    // No update needed if modal just times out, button collector is still active unless main time runs out
+                    // If it's another error, maybe stop the game.
+                    if (!(err.code === 'InteractionCollectorError')) { // If not a standard timeout
+                        collector.stop('modalError');
+                        embed.setDescription('Hubo un problema al procesar tu intento.');
+                        await interaction.editReply({ embeds: [embed], components: [] }).catch(() => { }); // Edit original interaction reply
+                    }
                 }
             }
         });
 
         collector.on('end', (collected, reason) => {
-            // Handle main button collector timeout only if game didn't end via other reasons
             if (!['surrender', 'correctGuess', 'maxAttempts', 'invalidLastAttempt', 'modalError'].includes(reason) && collected.size === 0) {
-                 embed.setDescription(`⏱️ Se acabó el tiempo para jugar.\nEl número era **${numeroSecreto}**.`);
-                 interaction.editReply({ embeds: [embed], components: [] }).catch(() => {});
-                 // No end game options on timeout
+                embed.setDescription(`⏱️ Se acabó el tiempo para jugar.\nEl número era **${numeroSecreto}**.`);
+                interaction.editReply({ embeds: [embed], components: [] }).catch(() => { });
             }
-            console.log(`AdivinaNumero collector ended. Reason: ${reason || 'timeout'}. Collected: ${collected.size}`);
+            yumiLogger.info(`AdivinaNumero collector end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
         });
 
     } catch (error) {
-        console.error('Error al jugar Adivina el Número:', error);
-        const errorEmbed = new EmbedBuilder().setColor('Red').setTitle('❌ Error').setDescription('Hubo un error al jugar Adivina el Número.');
-         await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(()=>{});
+        yumiLogger.error(`${MSG_ERROR} Error al jugar Adivina el Número: ${error.message}`);
+        const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al jugar Adivina el Número.');
+        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(() => { });
     }
 }
 
 // --- Ahorcado Game ---
 async function playAhorcado(interaction) {
-     try {
-        const palabras = [ 'javascript', 'programacion', 'discord', 'moonligth', 'videojuego', 'computadora', 'internet', 'desarrollo', 'tecnologia', 'algoritmo', 'aplicacion', 'servidor', 'cliente', 'interfaz', 'codigo'];
+    try {
+        const palabras = ['javascript', 'programacion', 'discord', 'moonligth', 'videojuego', 'computadora', 'internet', 'desarrollo', 'tecnologia', 'algoritmo', 'aplicacion', 'servidor', 'cliente', 'interfaz', 'codigo'];
         const palabra = palabras[Math.floor(Math.random() * palabras.length)];
         let adivinadas = Array(palabra.length).fill('_');
         let intentosFallidos = 0;
@@ -550,8 +573,9 @@ async function playAhorcado(interaction) {
         }
 
         const embed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor(getRandomEmbedColor())
             .setTitle('📝 Ahorcado')
+            .setThumbnail(IMAGES.ahorcado)
             .setDescription(updateEmbedDesc());
 
         const botones = new ActionRowBuilder()
@@ -561,15 +585,15 @@ async function playAhorcado(interaction) {
                 new ButtonBuilder().setCustomId('ahorcado-rendirse-btn').setLabel('Rendirse').setStyle(ButtonStyle.Danger)
             );
 
-        let message;
-         if (interaction.isButton() || interaction.isStringSelectMenu()) {
-            message = await interaction.editReply({ embeds: [embed], components: [botones], fetchReply: true });
+        if (interaction.isButton() || interaction.isStringSelectMenu()) {
+            await interaction.editReply({ embeds: [embed], components: [botones] });
         } else {
-            message = await interaction.reply({ embeds: [embed], components: [botones], fetchReply: true });
+            await interaction.reply({ embeds: [embed], components: [botones] });
         }
+        const message = await interaction.fetchReply();
 
         const filter = i => i.user.id === interaction.user.id;
-        const collector = message.createMessageComponentCollector({ componentType: ComponentType.Button, filter, time: 180000 }); 
+        const collector = message.createMessageComponentCollector({ componentType: ComponentType.Button, filter, time: 180000 });
 
         collector.on('collect', async i => {
             if (i.customId === 'ahorcado-rendirse-btn') {
@@ -589,133 +613,133 @@ async function playAhorcado(interaction) {
             let maxLength = 1;
 
             if (i.customId === 'ahorcado-letra-btn') {
-                 modalCustomId = `letra-modal-${i.id}`;
-                 modalTitle = "Adivinar Letra";
-                 inputCustomId = "letra-input";
-                 inputLabel = "Escribe una letra";
-                 inputPlaceholder = "Solo una letra";
-                 minLength = 1;
-                 maxLength = 1;
+                modalCustomId = `letra-modal-${i.id}`;
+                modalTitle = "Adivinar Letra";
+                inputCustomId = "letra-input";
+                inputLabel = "Escribe una letra";
+                inputPlaceholder = "Solo una letra";
+                minLength = 1;
+                maxLength = 1;
             } else if (i.customId === 'ahorcado-palabra-btn') {
-                 modalCustomId = `palabra-modal-${i.id}`;
-                 modalTitle = "Adivinar Palabra";
-                 inputCustomId = "palabra-input";
-                 inputLabel = "Escribe la palabra completa";
-                 inputPlaceholder = "Tu respuesta";
-                 minLength = palabra.length; 
-                 maxLength = palabra.length;
+                modalCustomId = `palabra-modal-${i.id}`;
+                modalTitle = "Adivinar Palabra";
+                inputCustomId = "palabra-input";
+                inputLabel = "Escribe la palabra completa";
+                inputPlaceholder = "Tu respuesta";
+                minLength = palabra.length;
+                maxLength = palabra.length;
             } else {
-                return; 
+                return;
             }
 
             const modal = new ModalBuilder().setCustomId(modalCustomId).setTitle(modalTitle);
+            const label = new LabelBuilder()
+                .setLabel(inputLabel);
             const textInput = new TextInputBuilder()
                 .setCustomId(inputCustomId)
-                .setLabel(inputLabel)
                 .setStyle(TextInputStyle.Short)
                 .setMinLength(minLength)
                 .setMaxLength(maxLength)
                 .setPlaceholder(inputPlaceholder)
                 .setRequired(true);
-            modal.addComponents(new ActionRowBuilder().addComponents(textInput));
+            modal.addLabelComponents(new ActionRowBuilder().addComponents(label, textInput));
             await i.showModal(modal);
 
-          
+
             const modalFilter = (modalInteraction) => modalInteraction.customId === modalCustomId && modalInteraction.user.id === i.user.id;
             try {
-                 const modalResponse = await i.awaitModalSubmit({ filter: modalFilter, time: 60000 });
-                 await modalResponse.deferUpdate();
+                const modalResponse = await i.awaitModalSubmit({ filter: modalFilter, time: 60000 });
+                await modalResponse.deferUpdate();
 
-                 const inputText = modalResponse.fields.getTextInputValue(inputCustomId).toLowerCase();
+                const inputText = modalResponse.fields.getTextInputValue(inputCustomId).toLowerCase();
 
-                 
-                 if (i.customId === 'ahorcado-letra-btn') {
-                     const letra = inputText;
-                     
-                     if (!/^[a-z]$/.test(letra)) {
-                         embed.setDescription(`${updateEmbedDesc()}\n\n*Entrada inválida. Debes ingresar una sola letra.*`);
-                         await modalResponse.editReply({ embeds: [embed], components: [botones] });
-                         return; 
-                     }
-                     if (letrasUsadas.has(letra)) {
-                          embed.setDescription(`${updateEmbedDesc()}\n\n*Ya has usado la letra "${letra}".*`);
-                          await modalResponse.editReply({ embeds: [embed], components: [botones] });
-                          return; 
-                     }
 
-                     letrasUsadas.add(letra);
-                     let acierto = false;
-                     for (let j = 0; j < palabra.length; j++) {
-                         if (palabra[j] === letra) {
-                             adivinadas[j] = letra;
-                             acierto = true;
-                         }
-                     }
+                if (i.customId === 'ahorcado-letra-btn') {
+                    const letra = inputText;
 
-                     if (!acierto) {
-                         intentosFallidos++;
-                     }
-                 } else if (i.customId === 'ahorcado-palabra-btn') {
-                     const palabraAdivinada = inputText;
-                     if (palabraAdivinada === palabra) {
-                        
-                         collector.stop('correctWord');
-                         adivinadas = palabra.split(''); 
-                         embed.setDescription(`${estados[intentosFallidos]}\n\n¡Felicidades! Has adivinado la palabra: **${palabra}**`);
-                         await showEndGameOptions(modalResponse, 'ahorcado', embed);
-                         return;
-                     } else {
-                        
-                         collector.stop('incorrectWord');
-                         intentosFallidos = maxIntentos; 
-                         embed.setDescription(`${estados[intentosFallidos]}\n\nIncorrecto. La palabra era: **${palabra}**`);
-                         await showEndGameOptions(modalResponse, 'ahorcado', embed);
-                         return;
-                     }
-                 }
+                    if (!/^[a-z]$/.test(letra)) {
+                        embed.setDescription(`${updateEmbedDesc()}\n\n*Entrada inválida. Debes ingresar una sola letra.*`);
+                        await modalResponse.editReply({ embeds: [embed], components: [botones] });
+                        return;
+                    }
+                    if (letrasUsadas.has(letra)) {
+                        embed.setDescription(`${updateEmbedDesc()}\n\n*Ya has usado la letra "${letra}".*`);
+                        await modalResponse.editReply({ embeds: [embed], components: [botones] });
+                        return;
+                    }
 
-               
-                 if (!adivinadas.includes('_')) {
-                    
-                     collector.stop('allLettersGuessed');
-                     embed.setDescription(`${estados[intentosFallidos]}\n\n¡Felicidades! Has adivinado la palabra: **${palabra}**`);
-                     await showEndGameOptions(modalResponse, 'ahorcado', embed);
-                 } else if (intentosFallidos >= maxIntentos) {
-                     
-                     collector.stop('noMoreAttempts');
-                     embed.setDescription(`${estados[maxIntentos]}\n\n¡Has perdido! La palabra era: **${palabra}**`);
-                     await showEndGameOptions(modalResponse, 'ahorcado', embed);
-                 } else {
-                     
-                     embed.setDescription(updateEmbedDesc());
-                     await modalResponse.editReply({ embeds: [embed], components: [botones] });
-                      
-                 }
+                    letrasUsadas.add(letra);
+                    let acierto = false;
+                    for (let j = 0; j < palabra.length; j++) {
+                        if (palabra[j] === letra) {
+                            adivinadas[j] = letra;
+                            acierto = true;
+                        }
+                    }
+
+                    if (!acierto) {
+                        intentosFallidos++;
+                    }
+                } else if (i.customId === 'ahorcado-palabra-btn') {
+                    const palabraAdivinada = inputText;
+                    if (palabraAdivinada === palabra) {
+
+                        collector.stop('correctWord');
+                        adivinadas = palabra.split('');
+                        embed.setDescription(`${estados[intentosFallidos]}\n\n¡Felicidades! Has adivinado la palabra: **${palabra}**`);
+                        await showEndGameOptions(modalResponse, 'ahorcado', embed);
+                        return;
+                    } else {
+
+                        collector.stop('incorrectWord');
+                        intentosFallidos = maxIntentos;
+                        embed.setDescription(`${estados[intentosFallidos]}\n\nIncorrecto. La palabra era: **${palabra}**`);
+                        await showEndGameOptions(modalResponse, 'ahorcado', embed);
+                        return;
+                    }
+                }
+
+
+                if (!adivinadas.includes('_')) {
+
+                    collector.stop('allLettersGuessed');
+                    embed.setDescription(`${estados[intentosFallidos]}\n\n¡Felicidades! Has adivinado la palabra: **${palabra}**`);
+                    await showEndGameOptions(modalResponse, 'ahorcado', embed);
+                } else if (intentosFallidos >= maxIntentos) {
+
+                    collector.stop('noMoreAttempts');
+                    embed.setDescription(`${estados[maxIntentos]}\n\n¡Has perdido! La palabra era: **${palabra}**`);
+                    await showEndGameOptions(modalResponse, 'ahorcado', embed);
+                } else {
+
+                    embed.setDescription(updateEmbedDesc());
+                    await modalResponse.editReply({ embeds: [embed], components: [botones] });
+
+                }
 
             } catch (err) {
                 console.log("Hangman Modal timed out or failed:", err);
                 if (!(err.code === 'InteractionCollectorError')) { // If not a standard timeout
-                     collector.stop('modalError');
-                     embed.setDescription(updateEmbedDesc() + '\n\n*Hubo un problema al procesar tu intento.*');
-                     await interaction.editReply({ embeds: [embed], components:[]}).catch(()=>{}); 
-                 }
+                    collector.stop('modalError');
+                    embed.setDescription(updateEmbedDesc() + '\n\n*Hubo un problema al procesar tu intento.*');
+                    await interaction.editReply({ embeds: [embed], components: [] }).catch(() => { });
+                }
             }
         });
 
         collector.on('end', (collected, reason) => {
-             
             if (!['surrender', 'correctWord', 'incorrectWord', 'allLettersGuessed', 'noMoreAttempts', 'modalError'].includes(reason) && collected.size === 0) {
-                 embed.setDescription(`${estados[intentosFallidos]}\n\n⏱️ Se acabó el tiempo para jugar.\nLa palabra era: **${palabra}**.`);
-                 interaction.editReply({ embeds: [embed], components: [] }).catch(() => {});
+                embed.setDescription(`${estados[intentosFallidos]}\n\n⏱️ Se acabó el tiempo para jugar.\nLa palabra era: **${palabra}**.`);
+                interaction.editReply({ embeds: [embed], components: [] }).catch(() => { });
             }
-            console.log(`Ahorcado collector ended. Reason: ${reason || 'timeout'}. Collected: ${collected.size}`);
+            yumiLogger.info(`Ahorcado collector end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
         });
 
-     } catch (error) {
-         console.error('Error al jugar al Ahorcado:', error);
-         const errorEmbed = new EmbedBuilder().setColor('Red').setTitle('❌ Error').setDescription('Hubo un error al jugar al Ahorcado.');
-          await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(()=>{});
-     }
+    } catch (error) {
+        yumiLogger.error(`${MSG_ERROR} Error al jugar Ahorcado: ${error.message}`);
+        const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al jugar al Ahorcado.');
+        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(() => { });
+    }
 }
 
 
@@ -774,9 +798,9 @@ async function playTrivia(interaction) {
             { id: 49, pregunta: "¿Qué instrumento tiene cuerdas?", opciones: ["Flauta", "Guitarra", "Trombón", "Xilófono"], respuesta: 1 },
             { id: 50, pregunta: "¿Cuál es el continente más frío?", opciones: ["África", "Antártida", "Europa", "América"], respuesta: 1 }
         ];
-        
 
-        
+
+
         if (!interaction.user.usedTriviaQuestions) {
             interaction.user.usedTriviaQuestions = new Set();
         }
@@ -790,8 +814,9 @@ async function playTrivia(interaction) {
         interaction.user.usedTriviaQuestions.add(preguntaRandom.id);
 
         const embed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor(getRandomEmbedColor())
             .setTitle('❓ Trivia')
+            .setThumbnail(IMAGES.trivia)
             .setDescription(`**Pregunta:** ${preguntaRandom.pregunta}\n\nSelecciona la respuesta correcta:`);
 
         const createTriviaButtons = (disabled = false, userSelection = null) => {
@@ -819,12 +844,12 @@ async function playTrivia(interaction) {
 
         const botones = createTriviaButtons(false);
 
-        let message;
         if (interaction.isButton() || interaction.isStringSelectMenu()) {
-            message = await interaction.editReply({ embeds: [embed], components: [botones], fetchReply: true });
+            await interaction.editReply({ embeds: [embed], components: [botones] });
         } else {
-            message = await interaction.reply({ embeds: [embed], components: [botones], fetchReply: true });
+            await interaction.reply({ embeds: [embed], components: [botones] });
         }
+        const message = await interaction.fetchReply();
 
         const filter = i => i.user.id === interaction.user.id;
         const collector = message.createMessageComponentCollector({ componentType: ComponentType.Button, filter, time: 30000 });
@@ -854,14 +879,14 @@ async function playTrivia(interaction) {
             if (reason !== 'answered' && collected.size === 0) {
                 embed.setDescription(`**Pregunta:** ${preguntaRandom.pregunta}\n\n⏱️ Se acabó el tiempo. La respuesta correcta era: **${preguntaRandom.opciones[preguntaRandom.respuesta]}**`);
                 const finalBotones = createTriviaButtons(true, null);
-                interaction.editReply({ embeds: [embed], components: [finalBotones] }).catch(() => {});
+                interaction.editReply({ embeds: [embed], components: [finalBotones] }).catch(() => { });
             }
-            console.log(`Trivia collector ended. Reason: ${reason || 'timeout'}. Collected: ${collected.size}`);
+            yumiLogger.info(`Trivia collector end. Reason: ${reason || 'timeout'}, collected: ${collected.size}`);
         });
 
     } catch (error) {
-        console.error('Error al jugar a Trivia:', error);
-        const errorEmbed = new EmbedBuilder().setColor('Red').setTitle('❌ Error').setDescription('Hubo un error al jugar a Trivia.');
-        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(() => {});
+        yumiLogger.error(`${MSG_ERROR} Error al jugar Trivia: ${error.message}`);
+        const errorEmbed = buildErrorEmbed('❌ Error', 'Hubo un error al jugar a Trivia.');
+        await interaction.editReply({ embeds: [errorEmbed], components: [] }).catch(() => { });
     }
 }

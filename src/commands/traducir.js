@@ -11,7 +11,7 @@ module.exports = {
         )
         .addStringOption(option =>
             option.setName('idioma_destino')
-                .setDescription('Idioma al que quieres traducir')
+                .setDescription('Idioma al que quieres traducir (máx. 25 en el menú; más idiomas en el selector tras enviar)')
                 .setRequired(false)
                 .addChoices(
                     { name: 'Español', value: 'es' },
@@ -38,23 +38,7 @@ module.exports = {
                     { name: 'Croata', value: 'hr' },
                     { name: 'Eslovaco', value: 'sk' },
                     { name: 'Esloveno', value: 'sl' },
-                    { name: 'Estonio', value: 'et' },
-                    { name: 'Letón', value: 'lv' },
-                    { name: 'Lituano', value: 'lt' },
-                    { name: 'Griego', value: 'el' },
-                    { name: 'Turco', value: 'tr' },
-                    { name: 'Hebreo', value: 'he' },
-                    { name: 'Hindi', value: 'hi' },
-                    { name: 'Tailandés', value: 'th' },
-                    { name: 'Vietnamita', value: 'vi' },
-                    { name: 'Indonesio', value: 'id' },
-                    { name: 'Malayo', value: 'ms' },
-                    { name: 'Filipino', value: 'tl' },
-                    { name: 'Swahili', value: 'sw' },
-                    { name: 'Afrikaans', value: 'af' },
-                    { name: 'Catalán', value: 'ca' },
-                    { name: 'Euskera', value: 'eu' },
-                    { name: 'Galego', value: 'gl' }
+                    { name: 'Estonio', value: 'et' }
                 )
         ),
 

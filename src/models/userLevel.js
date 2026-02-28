@@ -1,18 +1,21 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const { sequelize } = require('../utils/database');
 
-const userLevelSchema = new mongoose.Schema({
-    userId: { type: String, required: true },
-    guildId: { type: String, required: true },
-    xp: { type: Number, default: 0 },
-    level: { type: Number, default: 1 },
-    totalMessages: { type: Number, default: 0 },
-    voiceTime: { type: Number, default: 0 }, // en minutos
-    lastMessage: { type: Date, default: null },
-    achievements: [{ type: String }],
-    rank: { type: String, default: 'Novato' }
+const UserLevel = sequelize.define('UserLevel', {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    userId: { type: DataTypes.STRING(64), allowNull: false },
+    guildId: { type: DataTypes.STRING(64), allowNull: false },
+    xp: { type: DataTypes.INTEGER, defaultValue: 0 },
+    level: { type: DataTypes.INTEGER, defaultValue: 1 },
+    totalMessages: { type: DataTypes.INTEGER, defaultValue: 0 },
+    voiceTime: { type: DataTypes.INTEGER, defaultValue: 0 },
+    lastMessage: { type: DataTypes.DATE, allowNull: true },
+    achievements: { type: DataTypes.JSON, defaultValue: [] },
+    rank: { type: DataTypes.STRING(64), defaultValue: 'Novato' }
+}, {
+    tableName: 'user_levels',
+    timestamps: true,
+    indexes: [{ unique: true, fields: ['userId', 'guildId'] }]
 });
 
-// Índice compuesto para búsquedas eficientes
-userLevelSchema.index({ userId: 1, guildId: 1 }, { unique: true });
-
-module.exports = mongoose.model('UserLevel', userLevelSchema);
+module.exports = UserLevel;

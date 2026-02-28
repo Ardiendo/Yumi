@@ -4,7 +4,7 @@ module.exports = {
         token: process.env.DISCORD_TOKEN,
         clientId: process.env.CLIENT_ID,
         developerId: process.env.DEVELOPER_ID || '819080793447333918',
-        version: '1.5.0'
+        version: '1.4.1'
     },
 
     // Configuración de Base de Datos

@@ -1,5 +1,4 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionType } = require('discord.js');
-const mongoose = require('mongoose');
 
 const AFKUser = require('../models/afk');
 
@@ -49,11 +48,7 @@ module.exports = {
             // Si se proporciona una razón directamente con el comando
             const timestamp = Date.now();
             try {
-                await AFKUser.updateOne(
-                    { userId: userId },
-                    { reason: reasonOption, timestamp: timestamp },
-                    { upsert: true }
-                );
+                await AFKUser.upsert({ userId, reason: reasonOption, timestamp });
                 const afkEmbed = new EmbedBuilder()
                     .setColor(0x00FF00)
                     .setTitle('🌙 ¡Estás ahora AFK!')
@@ -155,11 +150,7 @@ module.exports = {
             } else if (i.customId === 'set-afk-no-reason') {
                 const timestamp = Date.now();
                 try {
-                    await AFKUser.updateOne(
-                        { userId: userId },
-                        { reason: 'No se especificó razón.', timestamp: timestamp },
-                        { upsert: true }
-                    );
+                    await AFKUser.upsert({ userId, reason: 'No se especificó razón.', timestamp });
                     const embed = new EmbedBuilder()
                         .setColor(0x00FF00)
                         .setTitle('🌙 ¡Estás ahora AFK!')
@@ -186,7 +177,7 @@ module.exports = {
                     await i.reply({ content: 'Hubo un error al establecer tu estado AFK.', ephemeral: true });
                 }
             } else if (i.customId === 'view-afk-status') {
-                const afkEntry = await AFKUser.findOne({ userId: userId });
+                const afkEntry = await AFKUser.findOne({ where: { userId } });
                 if (afkEntry) {
                     const afkDuration = Math.floor((Date.now() - afkEntry.timestamp) / 1000);
                     const detailsEmbed = new EmbedBuilder()
@@ -208,7 +199,7 @@ module.exports = {
                 }
             } else if (i.customId === 'remove-afk') {
                 try {
-                    await AFKUser.deleteOne({ userId: userId });
+                    await AFKUser.destroy({ where: { userId } });
                     const welcomeMessage = welcomeMessages[Math.floor(Math.random() * welcomeMessages.length)].replace('@usuario', i.user.username);
                     const welcomeEmbed = new EmbedBuilder()
                         .setColor(0x3498db)
@@ -216,7 +207,7 @@ module.exports = {
                         .setDescription(welcomeMessage)
                         .setThumbnail(i.user.displayAvatarURL())
                         .setTimestamp();
-                    await i.update({ components, embeds: [welcomeEmbed], ephemeral: true });
+                    await i.update({ components: [], embeds: [welcomeEmbed], ephemeral: true });
                 } catch (error) {
                     console.error("Error deleting AFK status:", error);
                     await i.reply({ content: 'Hubo un error al eliminar tu estado AFK.', ephemeral: true });
@@ -260,7 +251,7 @@ module.exports = {
         if (message.mentions.users.size > 0) {
             for (const [id, user] of message.mentions.users) {
                 try {
-                    const row = await AFKUser.findOne({ userId: user.id });
+                    const row = await AFKUser.findOne({ where: { userId: user.id } });
                     if (row) {
                         const afkDuration = Math.floor((Date.now() - row.timestamp) / 1000);
                         const afkEmbed = new EmbedBuilder()

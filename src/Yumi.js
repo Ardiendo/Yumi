@@ -1,30 +1,37 @@
-const { Client, REST, Routes, ActivityType, Partials, InteractionType, EmbedBuilder, Colors, GatewayIntentBits, bold, Collection, SlashCommandBuilder, DiscordAPIError } = require('discord.js');
+const { Client, REST, Routes, ActivityType, Partials, EmbedBuilder, Colors, GatewayIntentBits, PermissionFlagsBits, bold, Collection, DiscordAPIError } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
-const { red, green, yellow, cyan, magenta, blue, white, grey, inverse, rainbow, zebra, america, trap } = require('colors');
+const { red, green, yellow, cyan, magenta, rainbow } = require('colors');
 const { createLogger, format, transports } = require('winston');
-const mongoose = require('mongoose');
-const { version } = require('os');
+const { sequelize, connectToMySQL } = require('./utils/database');
+require('./models/GuildConfig');
+require('./models/afk');
+require('./models/avatar');
+require('./models/userLevel');
+require('./models/economyUser');
 require('dotenv').config();
-const V = '1.5.0';
-const nivel = 'Yumi | ';
-const { timestamp} = false
 
+const ariyumiVersion = '1.4.1';
+const MSG_ERROR = '❌ Joronos —';
+const MSG_WARN = '⚠️ Copimeow —';
+const MSG_OK = '✅ yumiHappy —';
 
-const logger = createLogger({
+const yumiLogger = createLogger({
     level: 'info',
     format: format.combine(
         format.timestamp(),
         format.printf(({ timestamp, level, message }) => {
+            const ts = timestamp;
+            const lev = (level || 'info').toUpperCase();
             switch (level) {
                 case 'info':
-                    return green(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
+                    return green(`${ts} [${lev}]: ${message}`);
                 case 'warn':
-                    return yellow(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
+                    return yellow(`${ts} [${lev}]: ${message}`);
                 case 'error':
-                    return red(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
+                    return red(`${ts} [${lev}]: ${message}`);
                 default:
-                    return rainbow(`<span class="math-inline">\{timestamp\} \[</span>{level.toUpperCase()}]: ${message}`);
+                    return rainbow(`${ts} [${lev}]: ${message}`);
             }
         })
     ),
@@ -34,28 +41,30 @@ const logger = createLogger({
     ],
 });
 
-const  Developer = process.env.DEVELOPER_ID || '_.aari._';
+let yumiDev = process.env.DEVELOPER_NAME || process.env.DEVELOPER_ID || '_.aari._';
 
-async function connectToMongoDB(retries = 5) {
-    try {
-        await mongoose.connect(process.env.MONGODB_URI, { 
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
-        });
-        logger.info('✅ Conectado a la base de datos MongoDB Atlas.');
-    } catch (err) {
-        logger.error(`❌ ${nivel} -  al conectar con MongoDB:`, err.message);
-
-        if (retries > 0) {
-            logger.warn(`🔁 Reintentando conexión a MongoDB... Intentos restantes: ${retries}`);
-            setTimeout(() => connectToMongoDB(retries - 1), 5000);
-        } else {
-            logger.error('🚨 No se pudo conectar a MongoDB después de varios intentos. Cerrando la aplicación.');
-            logger.warn(red('❌ warn : No se pudo conectar a MongoDB después de varios intentos. Reinicia ha Yumi.'));
+async function startBot() {
+    let copimeowRetries = 5;
+    while (copimeowRetries > 0) {
+        try {
+            await connectToMySQL();
+            await sequelize.sync({ alter: true });
+            yumiLogger.info(`${MSG_OK} Conectado a la base de datos MySQL.`);
+            break;
+        } catch (err) {
+            yumiLogger.error(`${MSG_ERROR} Error al conectar con MySQL: ${err.message}`);
+            copimeowRetries--;
+            if (copimeowRetries > 0) {
+                yumiLogger.warn(`${MSG_WARN} Reintentando conexión a MySQL... Intentos restantes: ${copimeowRetries}`);
+                await new Promise(ariyumiResolve => setTimeout(ariyumiResolve, 5000));
+            } else {
+                yumiLogger.error(`${MSG_ERROR} No se pudo conectar a MySQL. Verifica la configuración: ${err.message}`);
+            }
         }
     }
+    client.login(process.env.DISCORD_TOKEN);
 }
-connectToMongoDB();
+startBot();
 
 
 const client = new Client({
@@ -83,98 +92,90 @@ const client = new Client({
     partials: [Partials.Channel],
 });
 
+
+let yumiConfig = {};
+try {
+    yumiConfig = require('./config.json');
+} catch (e) {
+    yumiLogger.warn(`${MSG_WARN} config.json no encontrado o inválido; usando valores por defecto.`);
+}
+client.config = yumiConfig;
+
+const { createTicketChannel, sendTicketWelcome } = require('./utils/ticketManager');
 const logEvents = require('./events/logEvents');
 logEvents(client);
 
 client.commands = new Collection();
-const commandsPath = path.join(__dirname, 'commands');
+const yumiCommandsPath = path.join(__dirname, 'commands');
 
-let commandFiles = [];
+let yumiCommandFiles = [];
 try {
-   commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
-} catch (readDirError) {
-    logger.error("Error al leer el directorio de comandos:", readDirError);
-    
-    process.exit(1);  
+    yumiCommandFiles = fs.readdirSync(yumiCommandsPath).filter(copimeowFile => copimeowFile.endsWith('.js'));
+} catch (ariyumiReadError) {
+    yumiLogger.error(`${MSG_ERROR} Error al leer el directorio de comandos: ${ariyumiReadError.message}`);
+    process.exit(1);
 }
 
-const commands = [];
+const yumiCommandsList = [];
 
-for (const file of commandFiles) {
-    const filePath = path.join(commandsPath, file);
+for (const copimeowFile of yumiCommandFiles) {
+    const ariyumiFilePath = path.join(yumiCommandsPath, copimeowFile);
     try {
-        const command = require(filePath);
-
-        if (command.data && typeof command.data.toJSON === 'function') {
-            commands.push(command.data.toJSON());
-            client.commands.set(command.data.name, command);
-            logger.info(green(`✅ Comando cargado: ${command.data.name}`));
+        const yumiCommand = require(ariyumiFilePath);
+        if (yumiCommand.data && typeof yumiCommand.data.toJSON === 'function') {
+            yumiCommandsList.push(yumiCommand.data.toJSON());
+            client.commands.set(yumiCommand.data.name, yumiCommand);
+            yumiLogger.info(`${MSG_OK} Comando cargado: ${yumiCommand.data.name}`);
         } else {
-            logger.warn(`El archivo ${file} no exporta un objeto de comando válido.`);
+            yumiLogger.warn(`${MSG_WARN} El archivo ${copimeowFile} no exporta un comando válido.`);
         }
-    } catch (requireError) {
-        logger.error(`❌ ${nivel} -  al cargar el comando en ${filePath}:`, requireError);
-        
+    } catch (ariyumiRequireError) {
+        yumiLogger.error(`${MSG_ERROR} Error al cargar comando ${copimeowFile}: ${ariyumiRequireError.message}`);
     }
 }
 
-const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-
-
-const logChannelId = '1290516437533986891';
-const fallbackChannelId = '1294478483648544849';
+const yumiLogChannelId = yumiConfig.canalLogs || '1290516437533986891';
+const copimeowFallbackChannelId = yumiConfig.canalRegistro || '1294478483648544849';
 
 async function sendLogEmbed(client, title, description, color = Colors.Blurple) {
     try {
-        const logChannel = await client.channels.fetch(logChannelId);
-
-        if (!logChannel) {
-            throw new Error(`El canal con ID ${logChannelId} no se pudo encontrar.`);
+        const ariyumiLogChannel = await client.channels.fetch(yumiLogChannelId);
+        if (!ariyumiLogChannel) {
+            throw new Error(`El canal con ID ${yumiLogChannelId} no se pudo encontrar.`);
         }
-
-        const embed = new EmbedBuilder()
+        const yumiEmbed = new EmbedBuilder()
             .setColor(color)
             .setTitle(title)
             .setDescription(description)
             .setTimestamp()
-            .setFooter({ text: 'Yumi | 1.4.0 ✅', iconURL: client.user.displayAvatarURL() })
+            .setFooter({ text: `Yumi | ${ariyumiVersion}`, iconURL: client.user.displayAvatarURL() })
             .addFields(
                 { name: 'Estado', value: '✅ Enviado', inline: true },
-                { name: 'Canal', value: `<#${logChannelId}>`, inline: true },
+                { name: 'Canal', value: `<#${yumiLogChannelId}>`, inline: true },
                 { name: 'Fecha', value: new Date().toLocaleString(), inline: true }
             );
-
-        await logChannel.send({ embeds: [embed] });
-
-        logger.info(`✅ Log enviado con éxito al canal ${logChannelId}: ${title}`);
-    } catch (error) {
-        if (error instanceof DiscordAPIError) {
-            logger.error(`❌ ${nivel} -  específico de Discord al enviar log: ${error.message}`);
-        } else if (error.message.includes('channel')) {
-            logger.error(`❌ ${nivel} -  al obtener o enviar mensaje al canal con ID ${logChannelId}: ${error.message}`);
-        } else {
-            logger.error(`❌ ${nivel} -  inesperado al enviar el log: ${error.message}`);
-        }
-
+        await ariyumiLogChannel.send({ embeds: [yumiEmbed] });
+        yumiLogger.info(`${MSG_OK} Log enviado al canal ${yumiLogChannelId}: ${title}`);
+    } catch (ariyumiError) {
+        yumiLogger.error(`${MSG_ERROR} Error al enviar log: ${ariyumiError.message}`);
         try {
             if (client.user) {
-                const fallbackChannel = await client.channels.fetch(fallbackChannelId);
-                const fallbackEmbed = new EmbedBuilder()
+                const copimeowFallback = await client.channels.fetch(copimeowFallbackChannelId);
+                const copimeowEmbed = new EmbedBuilder()
                     .setColor(Colors.Red)
                     .setTitle('Error en el Log')
-                    .setDescription(`Hubo un error al enviar un log a ${logChannelId}: ${error.message}`)
+                    .setDescription(`Error al enviar log a ${yumiLogChannelId}: ${ariyumiError.message}`)
                     .setTimestamp();
-
-                await fallbackChannel.send({ embeds: [fallbackEmbed] });
-                logger.info(`⚠️ Log de error enviado a canal alternativo.`);
+                await copimeowFallback.send({ embeds: [copimeowEmbed] });
+                yumiLogger.warn(`${MSG_WARN} Log de error enviado a canal alternativo.`);
             }
-        } catch (retryError) {
-            logger.error(`❌ ${nivel} -  al enviar log de error a canal alternativo: ${retryError.message}`);
+        } catch (yumiRetryError) {
+            yumiLogger.error(`${MSG_ERROR} Fallback de log falló: ${yumiRetryError.message}`);
         }
     }
 }
 
-async function sendStartupLogs(client) { 
+async function sendStartupLogs(client) {
     try {
         await sendLogEmbed(client, '🚀 Bot Iniciado Exitosamente', 'El bot Yumi ha sido iniciado y está listo para funcionar.', Colors.Green);
         await sendLogEmbed(client, '🔗 Conectado a Discord', 'La conexión a Discord ha sido establecida correctamente.', Colors.Blue);
@@ -182,42 +183,43 @@ async function sendStartupLogs(client) {
         await sendLogEmbed(client, '🎉 Eventos Cargados', 'Todos los eventos han sido cargados correctamente.', Colors.Purple);
         await sendLogEmbed(client, '💾 Base de Datos Cargada', 'La base de datos ha sido conectada y cargada correctamente.', Colors.Aqua);
 
-      } catch (error) {
-    if (error instanceof DiscordAPIError) {
-        logger.error(`❌ Jopetas — Error específico de Discord durante el inicio del bot: ${error.message}`);
-    } else if (error.message.includes('token') || error.message.includes('login')) {
-        logger.error(`❌ Joronos — Error al autenticar el bot. Verifica el token: ${error.message}`);
-    } else {
-        logger.error(`❌ ME CAGO EN LA PUTA — Error inesperado durante el inicio del bot: ${error.message}`);
-    }
-
-    try {
-        if (client?.user) {
-            const fallbackChannel = await client.channels.fetch(fallbackChannelId);
-            const errorEmbed = new EmbedBuilder()
-                .setColor(Colors.Red)
-                .setTitle('Error al iniciar el bot')
-                .setDescription(`Hubo un error durante el inicio del bot:\n\`\`\`${error.message}\`\`\``)
-                .setTimestamp();
-
-            await fallbackChannel.send({ embeds: [errorEmbed] });
-            logger.info(`⚠️ Mechachis — Notificación de error enviada al canal alternativo.`);
+    } catch (ariyumiError) {
+        yumiLogger.error(`${MSG_ERROR} Error en sendStartupLogs: ${ariyumiError.message}`);
+        try {
+            if (client?.user) {
+                const copimeowFallback = await client.channels.fetch(copimeowFallbackChannelId);
+                const yumiErrorEmbed = new EmbedBuilder()
+                    .setColor(Colors.Red)
+                    .setTitle('Error al iniciar el bot')
+                    .setDescription(`Error durante el inicio:\n\`\`\`${(ariyumiError.message || '').slice(0, 1500)}\`\`\``)
+                    .setTimestamp();
+                await copimeowFallback.send({ embeds: [yumiErrorEmbed] });
+            }
+        } catch (yumiRetryError) {
+            yumiLogger.error(`${MSG_ERROR} No se pudo notificar al canal alternativo: ${yumiRetryError.message}`);
         }
-    } catch (retryError) {
-        logger.error(`❌ Jopetas — Además, falló el intento de notificar el error en el canal alternativo: ${retryError.message}`);
     }
-  }
 }
-    
 
-client.once('ready', async () => {
+
+client.once('clientReady', async () => {
     try {
-      const MAIN_SEPARATOR = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
-      
-      const SUB_SEPARATOR = '🔹⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ ◇ ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯🔹';
-      
-      
-      const readyMessage = `
+        if (process.env.DEVELOPER_ID) {
+            try {
+                const devUser = await client.users.fetch(process.env.DEVELOPER_ID);
+                if (devUser && devUser.tag) yumiDev = devUser.tag;
+            } catch (e) {
+                yumiLogger.warn(`${MSG_WARN} No se pudo obtener la información del developer: ${e.message}`);
+            }
+        } else if (process.env.DEVELOPER_NAME) {
+            yumiDev = process.env.DEVELOPER_NAME;
+        }
+        const MAIN_SEPARATOR = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
+
+        const SUB_SEPARATOR = '🔹⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ ◇ ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯🔹';
+
+
+        const readyMessage = `
       
       ${MAIN_SEPARATOR}
       
@@ -225,29 +227,26 @@ client.once('ready', async () => {
       
             ${rainbow('🛰️ ')} ${bold('Estado de Sistemas:')}
                ${green('└─ Conexión:')} Establecida
-               ${cyan('└─ Logs:')} Activados ${bold('(Dev:')} ${magenta(Developer)}${bold(')')}
+               ${cyan('└─ Logs:')} Activados ${bold('(Dev:')} ${magenta(yumiDev)}${bold(')')}
       
       ${SUB_SEPARATOR}
       
             ${bold('🤖 Información de Yumi:')}
-               ${trap('🏷️')} ${bold('Tag:')} ${cyan(client.user.tag)}
+               ${bold('🏷️ Tag:')} ${cyan(client.user.tag)}
                ${rainbow('🎬')} ${bold('Actividad:')} ${green('Configurada!')}
       
       ${SUB_SEPARATOR}
       
-            ${bold('👋 ¡Bienvenida de nuevo,')} ${magenta(Developer)}! ${bold('👋')}
+            ${bold('👋 ¡Bienvenida de nuevo,')} ${magenta(yumiDev)}! ${bold('👋')}
           
           
-            ${bold('Versión:')} ${green(V)}
+            ${bold('Versión:')} ${green(ariyumiVersion)}
       
       ${MAIN_SEPARATOR}
       
       `;
 
-        logger.info(readyMessage);
-
-
-        const { EmbedBuilder, Colors } = require('discord.js');
+        yumiLogger.info(readyMessage);
 
         const embed = new EmbedBuilder()
             .setTitle('🚀 Yumi | ¡En Línea!')
@@ -258,10 +257,10 @@ client.once('ready', async () => {
                 { name: '🟢 Estado:', value: 'Funcionando correctamente.', inline: true },
                 {
                     name: '📚 Comandos Cargados:',
-                    value: commands.length > 0 ? commands.map(c => `\`/${c.name}\``).join(', ') : 'Ninguno disponible.',
+                    value: yumiCommandsList.length > 0 ? yumiCommandsList.map(copimeow => `\`/${copimeow.name}\``).join(', ') : 'Ninguno disponible.',
                     inline: true
                 },
-                { name: 'ℹ️ Información de la Versión:', value: `Código: ${V}`, inline: false },
+                { name: 'ℹ️ Información de la Versión:', value: `Código: ${ariyumiVersion}`, inline: false },
                 {
                     name: '🆕 Nuevas Características v1.5.0:',
                     value: `
@@ -286,401 +285,312 @@ client.once('ready', async () => {
             })
             .setTimestamp();
 
-        const channel = client.channels.cache.get(logChannelId);
-        if (channel) {
-            await channel.send({ embeds: [embed] });
+        const ariyumiChannel = client.channels.cache.get(yumiLogChannelId);
+        if (ariyumiChannel) {
+            await ariyumiChannel.send({ embeds: [embed] });
         } else {
-            console.error(`No se encontró el canal de logs con ID: ${logChannelId}`);
+            yumiLogger.warn(`${MSG_WARN} Canal de logs no encontrado: ${yumiLogChannelId}`);
         }
 
 
 
         updateActivity();
-        setInterval(updateActivity, 15000);
+        displayActivities();
+        setInterval(updateActivity, ariyumiActivityIntervalMs);
 
         await sendStartupLogs(client);
 
-    } catch (error) {
-
-        logger.error(`❌ ${nivel} -  en el evento "ready": ${error.message}`);
-
-
-        if (error.stack) {
-            console.error(red(`❌ ${nivel} - en el evento "ready":\n${error.stack}`));
-        } else {
-            console.error(red(`❌ ${nivel} -  en el evento "ready": ${error.message}`));
-        }
-
-        const errorChannel = client.channels.cache.get(`${logChannelId}`);
-        if (errorChannel) {
-            const errorEmbed = new EmbedBuilder()
+    } catch (ariyumiError) {
+        yumiLogger.error(`${MSG_ERROR} Error en evento ready: ${ariyumiError.message}`);
+        if (ariyumiError.stack) yumiLogger.error(ariyumiError.stack);
+        const copimeowErrorChannel = client.channels.cache.get(yumiLogChannelId);
+        if (copimeowErrorChannel) {
+            const yumiErrorEmbed = new EmbedBuilder()
                 .setTitle('⚠️ Error en el Evento "Ready"')
                 .setDescription('Ha ocurrido un error al iniciar el bot.')
                 .setColor(Colors.Red)
                 .addFields(
-                    { name: ' Mensaje de Error', value: error.message },
-                    { name: 'Stack Trace', value: error.stack ? error.stack : 'No disponible' }
+                    { name: 'Mensaje de Error', value: ariyumiError.message },
+                    { name: 'Stack Trace', value: ariyumiError.stack ? ariyumiError.stack : 'No disponible' }
                 )
                 .setTimestamp();
-            await errorChannel.send({ embeds: [errorEmbed] });
+            await copimeowErrorChannel.send({ embeds: [yumiErrorEmbed] });
         }
-
-
-        const developerId = process.env.DEVELOPER_ID;
-        if (developerId && client.users.cache.has(developerId)) {
-            const devUser = await client.users.fetch(developerId);
-            await devUser.send(`⚠️ Hubo un error al iniciar el bot: \n${error.message}\n${error.stack || 'No stack trace available'}`);
+        const ariyumiDevId = process.env.DEVELOPER_ID;
+        if (ariyumiDevId && client.users.cache.has(ariyumiDevId)) {
+            const yumiDevUser = await client.users.fetch(ariyumiDevId);
+            await yumiDevUser.send(`${MSG_ERROR} Error al iniciar el bot:\n${ariyumiError.message}\n${ariyumiError.stack || ''}`);
         }
     }
 });
 
 
-async function registerCommands(commands) {
+async function registerCommands(yumiCommandsListArg) {
     try {
-        const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
-
-        logger.info('🚀 Iniciando el proceso de actualización de comandos de la aplicación (/)');
-
-        const currentCommands = await rest.get(Routes.applicationCommands(process.env.CLIENT_ID));
-        logger.info(`ℹ️ Comandos actuales en Discord: ${currentCommands.map(c => c.name).join(', ') || 'Ninguno'}`);
-
-        const commandsToRegister = commands.filter(localCommand =>
-            !currentCommands.some(discordCommand => discordCommand.name === localCommand.name)
+        const ariyumiRest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+        yumiLogger.info(`${MSG_OK} Iniciando actualización de comandos (/)`);
+        const copimeowCurrent = await ariyumiRest.get(Routes.applicationCommands(process.env.CLIENT_ID));
+        yumiLogger.info(`${MSG_OK} Comandos actuales en Discord: ${copimeowCurrent.map(c => c.name).join(', ') || 'Ninguno'}`);
+        const yumiToRegister = yumiCommandsListArg.filter(ariyumiCmd =>
+            !copimeowCurrent.some(copimeowCmd => copimeowCmd.name === ariyumiCmd.name)
         );
-
-        const commandsToDelete = currentCommands.filter(discordCommand =>
-            !commands.some(localCommand => localCommand.name === discordCommand.name)
+        const yumiToDelete = copimeowCurrent.filter(copimeowCmd =>
+            !yumiCommandsListArg.some(ariyumiCmd => ariyumiCmd.name === copimeowCmd.name)
         );
-
-        for (const command of commandsToDelete) {
-            await rest.delete(Routes.applicationCommand(process.env.CLIENT_ID, command.id));
-            logger.info(yellow(`🗑️ Comando '${command.name}' eliminado.`));
-
-            await sendLogEmbed(
-                client,
-                'Comando Eliminado',
-                `El comando '${command.name}' ha sido eliminado.`,
-                Colors.Red
-            );
+        for (const copimeowCmd of yumiToDelete) {
+            await ariyumiRest.delete(Routes.applicationCommand(process.env.CLIENT_ID, copimeowCmd.id));
+            yumiLogger.warn(`${MSG_WARN} Comando '${copimeowCmd.name}' eliminado.`);
+            await sendLogEmbed(client, 'Comando Eliminado', `El comando '${copimeowCmd.name}' ha sido eliminado.`, Colors.Red);
         }
-
-        if (commandsToRegister.length > 0) {
-            logger.info('📝 Registrando nuevos comandos de la aplicación (/) globalmente...');
-            await rest.put(
-                Routes.applicationCommands(process.env.CLIENT_ID),
-                { body: commandsToRegister }
-            );
-            logger.info(green(`✅ ${commandsToRegister.length} nuevos comandos de la aplicación (/) actualizados globalmente con éxito.`));
-
-
-            const newCommands = commandsToRegister.map(cmd => cmd.name).join(', ');
-            await sendLogEmbed(
-                client,
-                'Comandos Nuevos Registrados',
-                `Se han registrado los siguientes comandos nuevos: ${newCommands}`,
-                Colors.Green
-            );
+        if (yumiToRegister.length > 0) {
+            yumiLogger.info(`${MSG_OK} Registrando ${yumiToRegister.length} comandos globalmente...`);
+            await ariyumiRest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: yumiToRegister });
+            yumiLogger.info(`${MSG_OK} ${yumiToRegister.length} comandos actualizados globalmente con éxito.`);
+            const ariyumiNewNames = yumiToRegister.map(c => c.name).join(', ');
+            await sendLogEmbed(client, 'Comandos Nuevos Registrados', `Comandos registrados: ${ariyumiNewNames}`, Colors.Green);
         } else {
-            logger.info('ℹ️ No hay nuevos comandos para registrar.');
+            yumiLogger.info(`${MSG_OK} No hay nuevos comandos para registrar.`);
         }
-
-        if (commandsToDelete.length === 0 && commandsToRegister.length === 0) {
-            logger.info(green('✅ Los comandos de la aplicación (/) ya están actualizados.'));
+        if (yumiToDelete.length === 0 && yumiToRegister.length === 0) {
+            yumiLogger.info(`${MSG_OK} Los comandos (/) ya están actualizados.`);
         }
-    } catch (error) {
-        logger.error(`❌ ${nivel} -  al actualizar los comandos de la aplicación (/):`, error);
-        if (error instanceof DiscordAPIError) {
-            logger.error(`❌ Detalles del error de la API de Discord: Código ${error.code}, Método: ${error.method}, Ruta: ${error.path}, Mensaje: ${error.message}`);
+    } catch (ariyumiError) {
+        yumiLogger.error(`${MSG_ERROR} Error al actualizar comandos: ${ariyumiError.message}`);
+        if (ariyumiError instanceof DiscordAPIError) {
+            yumiLogger.error(`${MSG_ERROR} API Discord — Código ${ariyumiError.code}, Método: ${ariyumiError.method}, Ruta: ${ariyumiError.path}`);
         }
-
-        
         try {
-          await sendLogEmbed(client, `❌ ${nivel} -  al Registrar/Eliminar Comandos`, `Error: <span class="math-inline">\{error\.message\}\\n</span>{error.stack || 'No stack trace available'}`, Colors.Red);
-        } catch (logError) {
-          logger.error(`❌ ${nivel} -  al enviar el log de error sobre el registro/eliminación de comandos:`, logError);
+            const yumiErrText = [ariyumiError.message, ariyumiError.stack].filter(Boolean).join('\n').slice(0, 1500);
+            await sendLogEmbed(client, 'Error al registrar/eliminar comandos', `\`\`\`${yumiErrText}\`\`\``, Colors.Red);
+        } catch (copimeowLogError) {
+            yumiLogger.error(`${MSG_ERROR} Error al enviar log de registro: ${copimeowLogError.message}`);
         }
     }
 }
 
-const activities = [
-  {
-    name: '👾 • V.1.5.0',
-    type: ActivityType.Playing,
-    description: 'Disfrutando de la última versión de Yumi con nuevas características.',
-    display: function() {
-      const separator = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
-      return `
-${separator}
-💖 **${this.name}** 💖
-   ${this.description}
-${separator}
-      `;
+const yumiActivities = [
+    {
+        name: '👾 • Yumi v1.4.1',
+        type: ActivityType.Playing,
+        details: 'Disfrutando de la última versión de Yumi con nuevas características.',
+        state: () => `Desarrollado por ${yumiDev}`
+    },
+    {
+        name: '🔍 • `_.aari._`',
+        type: ActivityType.Watching,
+        details: () => `Espiando a mi creadora ${yumiDev}.`,
+        state: 'Aquí vigilando...'
+    },
+    {
+        name: '📘 • /help',
+        type: ActivityType.Listening,
+        details: 'Revisa la lista de comandos.',
+        state: () => `${client.guilds.cache.size} servidores`,
+    },
+    {
+        name: '🚀 • Actualizando...',
+        type: ActivityType.Playing,
+        details: 'Trabajando en los comandos',
+        state: '¡Mantente atento!'
+    },
+    {
+        name: '🎮 • ¡Jugando contigo!',
+        type: ActivityType.Playing,
+        details: () => `${yumiDev} y ${client.user?.username || 'Yumi'} desean estar en tu servidor. Únete: https://discord.gg/vZyQ3u5re2`,
+        state: 'Servidor de soporte abierto',
     }
-  },
-  {
-    name: '🔍 • `_.aari._ `',
-    type: ActivityType.Watching,
-    description: `Espiando a mi creadora ${Developer}.`,
-    display: function() {
-      const separator = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
-      return `
-${separator}
-💖 **${this.name}** 💖
-   ${this.description}
-${separator}
-      `;
-    }
-  },
-  {
-    name: '📘 • /help',
-    type: ActivityType.Watching,
-    description: 'Revisa la lista de comandos.',
-    display: function() {
-      const separator = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
-      return `
-${separator}
-💖 **${this.name}** 💖
-   ${this.description}
-${separator}
-      `;
-    }
-  },
-  {
-    name: '🚀 • Updating...',
-    type: ActivityType.Streaming,
-    description: 'Trabajando en los comandos',
-    display: function() {
-      const separator = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
-      return `
-${separator}
-💖 **${this.name}** 💖
-   ${this.description}
-${separator}
-      `;
-    }
-  },
-  {
-    name: '📞 • /invite',
-    type: ActivityType.Streaming,
-    url: 'https:discord.gg/vZyQ3u5re2',
-    description: `${Developer} y ${client.user?.username || 'Yumi'} desean estar en tu servidor. ¡Únete al servidor de soporte para resolver dudas o reportar errores!`, 
-    display: function() {
-      const separator = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
-      const linkLine = this.url ? `🔗 [Únete aquí](${this.url})` : ''; 
-      return `
-${separator}
-💖 **${this.name}** 💖
-   ${this.description}
-   ${linkLine}
-${separator}
-      `;
-    }
-  }
 ];
-
-console.log(activities[0].display());
-console.log(activities[4].display());
-
-
 
 const SEPARATOR_LINE = '✨⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✨';
 
 
-const displayActivities = () => {
+function displayActivities() {
+    if (!yumiActivities?.length) return;
     console.log(`\n${SEPARATOR_LINE}`);
 
-    console.log(` ${bold('      📜 Actividades Disponibles de Yumi 📜')}`);
-    console.log(`${SEPARATOR_LINE}\n`);
-
-    if (!activities || activities.length === 0) {
-        console.log("   ⚠️ No hay actividades definidas.");
-        console.log(`\n${SEPARATOR_LINE}\n`);
-        return;
-    }
-
-    activities.forEach((activity, index) => {
-         
-        console.log(` ${bold(`[${index + 1}]`)} ${magenta(activity.name || 'Nombre no definido')}`);
-        
-        console.log(activity.display ? activity.display() : '  (Función display no encontrada)');
-        console.log(''); 
+    const evaluate = v => typeof v === 'function' ? v() : v;
+    yumiActivities.forEach((act, idx) => {
+        const details = evaluate(act.details) || '';
+        const state = evaluate(act.state) || '';
+        console.log(`[${idx}] ${act.name} (${ActivityType[act.type]})`);
+        if (details) console.log(`    ➤ details: ${details}`);
+        if (state) console.log(`    ➤ state: ${state}`);
+        if (act.url) console.log(`    ➤ url: ${act.url}`);
     });
 
-    console.log(`\n${SEPARATOR_LINE}`);
-    console.log(` ${bold('                 F I N')}`);  
     console.log(`${SEPARATOR_LINE}\n`);
-};
-
- 
- displayActivities();  
-
-let activityIndex = 0;
-
-const updateActivity = () => {
-    if (!client || !client.user) {
-        console.error(red('❌ Error: El objeto client o client.user no está inicializado.'));
-        logger.error('❌ Error: El objeto client o client.user no está inicializado al intentar actualizar actividad.');
-        return;  
-    }
-    if (!activities || activities.length === 0) {
-         console.warn(yellow('⚠️ Advertencia: No hay actividades para establecer.'));
-         logger.warn('⚠️ Advertencia: No hay actividades definidas en el array `activities` para establecer.');
-        return;  
-    }
-
-    try {
-         
-        activityIndex = activityIndex % activities.length;
-        const activity = activities[activityIndex];
-
-         
-        if (!activity || !activity.name || typeof activity.type === 'undefined') {
-            throw new Error(`Actividad inválida en el índice ${activityIndex}`);
-        }
-
-        client.user.setActivity(activity.name, { type: activity.type });
-
-         
-         
-        const logSeparator = '✔️⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯✔️';
-        const updateMessage = `
-${logSeparator}
-  ${green('Actualización de Actividad Exitosa')}
-  Nuevo Índice: ${activityIndex}
-  Nombre: ${magenta(activity.name)}
-  Tipo:   ${cyan(activity.type.toString())} ${/*.toLowerCase()*/ ''}
-${logSeparator}
-        `;
-        logger.info(updateMessage.trim());  
-
-         
-        console.log(`\n${bold('✨ Actividad Actual Establecida en Discord ✨')}`);
-        console.log(activity.display());  
-
-         
-        console.log(` ${bold('🔄 Cambiando actividad periódicamente...')}\n`);
-
-         
-        activityIndex = (activityIndex + 1) % activities.length;
-
-    } catch (error) {
-        const errorMsg = `❌ ${nivel} - Error al actualizar la actividad (Índice: ${activityIndex}):`;
-        logger.error(errorMsg, error);
-        console.error(
-            red(
-                `${errorMsg}\n${error.stack || error.message}`
-            )
-        );
-
-        activityIndex = (activityIndex + 1) % activities.length;
-    }
-};
-
-
-
-
- const ACTIVITY_INTERVAL_MS = 15000; 
- client.once('ready', () => {
-
-     displayActivities(); 
-     updateActivity();  
-     setInterval(updateActivity, ACTIVITY_INTERVAL_MS); 
-     logger.info(`✅ Intervalo de actualización de actividad configurado cada ${ACTIVITY_INTERVAL_MS / 1000} segundos.`);
- });
-
-client.on('interactionCreate', async (interaction) => {
-  if (!interaction.isCommand()) return;
-
-  console.log(blue(`Comando recibido: ${interaction.commandName}`));
-
-  const command = client.commands.get(interaction.commandName);
-  console.log(blue(`Comando encontrado:`), command);
-
-  if (!command) {
-    logger.error(`❌ Comando no encontrado: ${interaction.commandName}`);
-    const errorEmbed = new EmbedBuilder()
-      .setColor(0xFF0000)
-      .setTitle('❌ Comando no encontrado ❌')
-      .setDescription(`El comando \`${interaction.commandName}\` no existe.`)
-      .setTimestamp();
-
-    try {
-      if (interaction.deferred || interaction.replied) {
-        await interaction.editReply({ embeds: [errorEmbed], ephemeral: true });
-      } else {
-        await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
-      }
-    } catch (replyError) {
-      logger.error(`❌ ${nivel} -  al enviar el embed de error:`, replyError);
-    }
-    return;
-  }
-
-  try {
-    await command.execute(interaction, client);
-  } catch (commandError) {
-    logger.error(`❌ ${nivel} -  al ejecutar el comando ${interaction.commandName}:`, commandError);
-    handleError(interaction, commandError, { name: command.data.name, description: command.data.description });
-  }
-});
-
-async function handleError(interaction, error, commandData = {}) {
-  let errorEmbed = new EmbedBuilder()
-    .setColor('#FF0000')
-    .setTitle('❌ ¡Error! ❌')
-    .setTimestamp()
-    .setFooter({
-      text: 'Yumi Error Handler | V1.4.0 🔰',
-      iconURL: client.user.displayAvatarURL({ format: 'png' }),
-    });
-
-  if (error.message) {
-    errorEmbed.setDescription(
-      '🚨 Ha ocurrido un error. 🚨\n\n' +
-      `\`\`\`js\n${error.message}\`\`\`\n`
-    );
-  } else {
-    errorEmbed.setDescription('🚨 Ha ocurrido un error inesperado. 🚨');
-  }
-
-  if (interaction.commandName) {
-    errorEmbed.addFields(
-      { name: 'Comando', value: interaction.commandName, inline: true }
-    );
-  }
-
-  
-  if (interaction.commandName === 'refresh') {
-    errorEmbed.setDescription(
-      errorEmbed.data.description +
-      `\nPor favor, revisa los registros para más detalles ${Developer}. 🔍`
-    );
-    errorEmbed.setImage('https:media.tenor.com/n6ws4_oE99AAAAAC/marin-kitagawa-marin-kitagawa-cry.gif');
-  }
-
-  try {
-    if (interaction.deferred || interaction.replied) {
-      await interaction.editReply({ embeds: [errorEmbed], ephemeral: true });
-    } else {
-      await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
-    }
-  } catch (replyError) {
-    logger.error('❌ ${nivel} -  al enviar el embed de error:', replyError);
-
-    const display = (errorMsg, commandName, commandDesc) => `
-    🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸
-    🌸💖🌸    - **${commandName}**                    🌸💖🌸
-    🌸💖🌸  - ${commandDesc}                           🌸💖🌸
-    🌸💖🌸 -  ${errorMsg}                              🌸💖🌸
-    🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸🌸
-    `;
-    
-    console.log(red(display(
-      `Error: ${replyError.message}`,
-      commandData.name || "Nombre Desconocido",
-      commandData.description || "Descripción Desconocida"
-    )));
-  }
 }
 
-client.login(process.env.DISCORD_TOKEN);
+
+let yumiActivityIndex = 0;
+const ariyumiActivityIntervalMs = 45_000;
+
+const updateActivity = () => {
+    if (!client?.user) return;
+    if (!yumiActivities?.length) return;
+
+    try {
+        yumiActivityIndex = yumiActivityIndex % yumiActivities.length;
+        const raw = yumiActivities[yumiActivityIndex];
+        if (!raw?.name || typeof raw.type === 'undefined') {
+            throw new Error(`Actividad inválida en el índice ${yumiActivityIndex}`);
+        }
+
+
+        const evaluate = (value) => typeof value === 'function' ? value() : value;
+
+        const activityPayload = {
+            name: raw.name,
+            type: raw.type,
+        };
+        const details = evaluate(raw.details);
+        const state = evaluate(raw.state);
+        if (details) activityPayload.details = details;
+        if (state) activityPayload.state = state;
+        if (raw.url) activityPayload.url = raw.url;
+
+        client.user.setPresence({ activities: [activityPayload], status: 'online' });
+
+        yumiActivityIndex = (yumiActivityIndex + 1) % yumiActivities.length;
+    } catch (ariyumiError) {
+        yumiLogger.error(`${MSG_ERROR} Error al actualizar actividad: ${ariyumiError.message}`);
+        yumiActivityIndex = (yumiActivityIndex + 1) % yumiActivities.length;
+    }
+};
+
+async function handleTicketComponents(interaction) {
+    const customId = interaction.customId;
+    const config = client.config || {};
+    const cfg = {
+        rolSoporte: config.rolSoporte || null,
+        categoriaTickets: config.categoriaTickets || null,
+        mensajeBienvenida: config.mensajeBienvenida || null,
+    };
+
+    if (customId === 'create-ticket') {
+        try {
+            const channel = await createTicketChannel(interaction.guild, interaction.user, cfg);
+            await sendTicketWelcome(channel, interaction.user, cfg.mensajeBienvenida);
+            await interaction.reply({ content: `✅ Tu ticket ha sido creado: ${channel}`, flags: 64 });
+        } catch (err) {
+            yumiLogger.error(`${MSG_ERROR} Error al crear ticket: ${err.message}`);
+            await interaction.reply({ content: '❌ No se pudo crear el ticket. Intenta más tarde.', flags: 64 }).catch(() => { });
+        }
+        return true;
+    }
+
+    if (customId === 'close-ticket') {
+        if (!interaction.channel.name.startsWith('ticket-')) {
+            await interaction.reply({ content: '❌ Este botón solo funciona en un canal de ticket.', flags: 64 }).catch(() => { });
+            return true;
+        }
+        const closeEmbed = new EmbedBuilder()
+            .setColor(0xED4245)
+            .setTitle('🔒 Ticket Cerrado')
+            .setDescription(`Cerrado por ${interaction.user}`)
+            .setTimestamp();
+        await interaction.channel.send({ embeds: [closeEmbed] });
+        await interaction.reply({ content: 'Cerrando en 5 segundos...', flags: 64 }).catch(() => { });
+        setTimeout(() => interaction.channel.delete().catch(() => { }), 5000);
+        return true;
+    }
+
+    if (customId === 'add-user' && interaction.isStringSelectMenu()) {
+        if (!interaction.channel.name.startsWith('ticket-')) {
+            await interaction.reply({ content: '❌ Solo en un canal de ticket.', flags: 64 }).catch(() => { });
+            return true;
+        }
+        const targetId = interaction.values[0];
+        await interaction.channel.permissionOverwrites.edit(targetId, {
+            ViewChannel: true,
+            SendMessages: true,
+            ReadMessageHistory: true,
+        });
+        const member = interaction.guild.members.cache.get(targetId);
+        await interaction.reply({ content: `✅ ${member ? member.user.tag : targetId} añadido al ticket.`, flags: 64 }).catch(() => { });
+        return true;
+    }
+
+    if (customId === 'remove-user' && interaction.isStringSelectMenu()) {
+        if (!interaction.channel.name.startsWith('ticket-')) {
+            await interaction.reply({ content: '❌ Solo en un canal de ticket.', flags: 64 }).catch(() => { });
+            return true;
+        }
+        const targetId = interaction.values[0];
+        await interaction.channel.permissionOverwrites.delete(targetId);
+        const member = interaction.guild.members.cache.get(targetId);
+        await interaction.reply({ content: `✅ ${member ? member.user.tag : targetId} eliminado del ticket.`, flags: 64 }).catch(() => { });
+        return true;
+    }
+
+    return false;
+}
+
+client.on('interactionCreate', async (interaction) => {
+    if (interaction.isButton() || interaction.isStringSelectMenu()) {
+        const handled = await handleTicketComponents(interaction);
+        if (handled) return;
+    }
+    if (!interaction.isCommand()) return;
+
+    const command = client.commands.get(interaction.commandName);
+
+    if (!command) {
+        yumiLogger.error(`${MSG_ERROR} Comando no encontrado: ${interaction.commandName}`);
+        const yumiErrorEmbed = new EmbedBuilder()
+            .setColor(0xFF0000)
+            .setTitle('❌ Comando no encontrado ❌')
+            .setDescription(`El comando \`${interaction.commandName}\` no existe.`)
+            .setTimestamp();
+        try {
+            if (interaction.deferred || interaction.replied) {
+                await interaction.editReply({ embeds: [yumiErrorEmbed], ephemeral: true });
+            } else {
+                await interaction.reply({ embeds: [yumiErrorEmbed], ephemeral: true });
+            }
+        } catch (copimeowReplyError) {
+            yumiLogger.error(`${MSG_ERROR} Error al enviar embed de comando no encontrado: ${copimeowReplyError.message}`);
+        }
+        return;
+    }
+    try {
+        await command.execute(interaction, client);
+    } catch (ariyumiCommandError) {
+        yumiLogger.error(`${MSG_ERROR} Error ejecutando /${interaction.commandName}: ${ariyumiCommandError.message}`);
+        handleError(interaction, ariyumiCommandError, { name: command.data.name, description: command.data.description });
+    }
+});
+
+async function handleError(interaction, ariyumiError, commandData = {}) {
+    const yumiErrorEmbed = new EmbedBuilder()
+        .setColor('#FF0000')
+        .setTitle('❌ ¡Error! ❌')
+        .setTimestamp()
+        .setFooter({
+            text: 'Yumi Error Handler | V1.4.1 🔰',
+            iconURL: client.user.displayAvatarURL({ format: 'png' }),
+        });
+    if (ariyumiError.message) {
+        yumiErrorEmbed.setDescription('🚨 Ha ocurrido un error. 🚨\n\n' + `\`\`\`js\n${ariyumiError.message}\`\`\`\n`);
+    } else {
+        yumiErrorEmbed.setDescription('🚨 Ha ocurrido un error inesperado. 🚨');
+    }
+    if (interaction.commandName) {
+        yumiErrorEmbed.addFields({ name: 'Comando', value: interaction.commandName, inline: true });
+    }
+    if (interaction.commandName === 'refresh') {
+        yumiErrorEmbed.setDescription(
+            yumiErrorEmbed.data.description + `\nPor favor, revisa los registros para más detalles ${yumiDev}. 🔍`
+        );
+        yumiErrorEmbed.setImage('https://media.tenor.com/n6ws4_oE99AAAAAC/marin-kitagawa-marin-kitagawa-cry.gif');
+    }
+    try {
+        if (interaction.deferred || interaction.replied) {
+            await interaction.editReply({ embeds: [yumiErrorEmbed], ephemeral: true });
+        } else {
+            await interaction.reply({ embeds: [yumiErrorEmbed], ephemeral: true });
+        }
+    } catch (copimeowReplyError) {
+        yumiLogger.error(`${MSG_ERROR} No se pudo enviar embed de error al usuario: ${copimeowReplyError.message}`);
+    }
+}

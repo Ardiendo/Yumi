@@ -1,20 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const mongoose = require('mongoose');
-
-// Esquema de usuario para la economía
-const userSchema = new mongoose.Schema({
-    userId: { type: String, required: true, unique: true },
-    guildId: { type: String, required: true },
-    coins: { type: Number, default: 1000 },
-    bank: { type: Number, default: 0 },
-    dailyStreak: { type: Number, default: 0 },
-    lastDaily: { type: Date, default: null },
-    level: { type: Number, default: 1 },
-    xp: { type: Number, default: 0 },
-    inventory: { type: Map, of: Number, default: new Map() }
-});
-
-const User = mongoose.model('EconomyUser', userSchema);
+const EconomyUser = require('../models/economyUser');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -158,10 +143,9 @@ module.exports = {
     },
 
     async obtenerUsuario(userId, guildId) {
-        let user = await User.findOne({ userId, guildId });
+        let user = await EconomyUser.findOne({ where: { userId, guildId } });
         if (!user) {
-            user = new User({ userId, guildId });
-            await user.save();
+            user = await EconomyUser.create({ userId, guildId });
         }
         return user;
     },
@@ -182,7 +166,7 @@ module.exports = {
                 { name: '📈 XP', value: `${user.xp}/${user.level * 100}`, inline: true },
                 { name: '🔥 Racha Diaria', value: `${user.dailyStreak} días`, inline: true }
             )
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -227,7 +211,7 @@ module.exports = {
                 { name: '🔥 Racha Actual', value: `${user.dailyStreak} días`, inline: true },
                 { name: '💰 Balance Total', value: `${user.coins + user.bank} monedas`, inline: true }
             )
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -268,7 +252,7 @@ module.exports = {
                 { name: '💵 Tu Balance', value: `${sender.coins} monedas`, inline: true },
                 { name: '💵 Balance de Destinatario', value: `${receiver.coins} monedas`, inline: true }
             )
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -297,7 +281,7 @@ module.exports = {
                 { name: '💵 Monedas', value: `${user.coins}`, inline: true },
                 { name: '🏦 Banco', value: `${user.bank}`, inline: true }
             )
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -326,7 +310,7 @@ module.exports = {
                 { name: '💵 Monedas', value: `${user.coins}`, inline: true },
                 { name: '🏦 Banco', value: `${user.bank}`, inline: true }
             )
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -334,7 +318,7 @@ module.exports = {
 
     async trabajar(interaction) {
         const user = await this.obtenerUsuario(interaction.user.id, interaction.guild.id);
-        
+
         // Cooldown de 1 hora para trabajar
         const ahora = new Date();
         const ultimoTrabajo = user.lastWork || new Date(0);
@@ -385,7 +369,7 @@ module.exports = {
                 { name: '📈 XP Ganado', value: `${Math.floor(pago / 10)} XP`, inline: true },
                 { name: '💰 Balance Total', value: `${user.coins + user.bank} monedas`, inline: true }
             )
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         if (user.level > 1) {
@@ -409,7 +393,7 @@ module.exports = {
             .setColor('#9B59B6')
             .setTitle('🛒 Tienda de Items')
             .setDescription('Usa `/economia comprar <item>` para comprar un item')
-            .setFooter({ text: 'Yumi v1.5.0 | Sistema de Economía' })
+            .setFooter({ text: 'Yumi v1.4.1 | Sistema de Economía' })
             .setTimestamp();
 
         items.forEach(item => {
@@ -452,8 +436,10 @@ module.exports = {
         }
 
         user.coins -= item.precio;
-        const cantidadActual = user.inventory.get(itemId) || 0;
-        user.inventory.set(itemId, cantidadActual + 1);
+        const inv = user.inventory && typeof user.inventory === 'object' ? user.inventory : {};
+        const cantidadActual = inv[itemId] || 0;
+        inv[itemId] = cantidadActual + 1;
+        user.inventory = inv;
         await user.save();
 
         const embed = new EmbedBuilder()
@@ -472,9 +458,9 @@ module.exports = {
 
     async mostrarInventario(interaction) {
         const user = await this.obtenerUsuario(interaction.user.id, interaction.guild.id);
-        const inventario = user.inventory;
+        const inventario = user.inventory && typeof user.inventory === 'object' ? user.inventory : {};
 
-        if (inventario.size === 0) {
+        if (Object.keys(inventario).length === 0) {
             return await interaction.reply({
                 content: '📦 Tu inventario está vacío. Visita la tienda para comprar items.',
                 ephemeral: true
@@ -497,7 +483,7 @@ module.exports = {
             .setTimestamp();
 
         let descripcion = '';
-        for (const [itemId, cantidad] of inventario) {
+        for (const [itemId, cantidad] of Object.entries(inventario)) {
             if (cantidad > 0) {
                 descripcion += `${items[itemId] || itemId}: **${cantidad}**\n`;
             }
@@ -509,9 +495,11 @@ module.exports = {
     },
 
     async mostrarLeaderboard(interaction) {
-        const usuarios = await User.find({ guildId: interaction.guild.id })
-            .sort({ coins: -1 })
-            .limit(10);
+        const usuarios = await EconomyUser.findAll({
+            where: { guildId: interaction.guild.id },
+            order: [['coins', 'DESC']],
+            limit: 10
+        });
 
         if (usuarios.length === 0) {
             return await interaction.reply({
@@ -531,7 +519,7 @@ module.exports = {
             const usuario = usuarios[i];
             const posicion = i + 1;
             const emoji = posicion === 1 ? '🥇' : posicion === 2 ? '🥈' : posicion === 3 ? '🥉' : '🔸';
-            
+
             try {
                 const user = await interaction.client.users.fetch(usuario.userId);
                 descripcion += `${emoji} **${posicion}.** ${user.username} - ${usuario.coins + usuario.bank} monedas\n`;
